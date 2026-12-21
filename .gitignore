@@ -11,6 +11,12 @@ __pycache__/
 models/*.pkl
 models/*.joblib
 
+# Packaging / editable install artifacts
+*.egg-info/
+src/*.egg-info/
+build/
+dist/
+
 # Environment variables / API keys
 .env
 

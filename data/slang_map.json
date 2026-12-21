@@ -1,0 +1,21 @@
+{
+  "mlm": ["malam"],
+  "pgi": ["pagi"],
+  "srg": ["siang"],
+  "kmrn": ["kemarin"],
+  "brsn": ["barusan"],
+  "nasgor": ["nasi", "goreng"],
+  "migor": ["mie", "goreng"],
+  "mi": ["mie"],
+  "mia": ["mie"],
+  "miayam": ["mie", "ayam"],
+  "esteh": ["es", "teh"],
+  "esjeruk": ["es", "jeruk"],
+  "trus": ["terus"],
+  "yg": ["yang"],
+  "dgn": ["dengan"],
+  "utk": ["untuk"],
+  "dg": ["dengan"],
+  "bpk": ["bapak"],
+  "ortu": ["orang", "tua"]
+}

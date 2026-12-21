@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quicklog"
+version = "0.1.0"
+description = "Quick-Log Pencatatan Keuangan CLI berbasis CRF + Ollama/Gemini"
+requires-python = ">=3.10"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+py-modules = ["cli", "train", "features", "llm_helper"]
+
+[project.scripts]
+quicklog = "cli:entrypoint"

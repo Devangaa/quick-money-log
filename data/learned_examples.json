@@ -1,0 +1,228 @@
+[
+  {
+    "tokens": [
+      "beli",
+      "mie",
+      "goreng",
+      "di",
+      "warung",
+      "60k"
+    ],
+    "labels": [
+      "O",
+      "B-EXP",
+      "I-EXP",
+      "O",
+      "O",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "ke",
+      "warung",
+      "bu",
+      "ija",
+      "beli",
+      "ayam",
+      "mentah",
+      "segar",
+      "40k"
+    ],
+    "labels": [
+      "O",
+      "O",
+      "B-EXP",
+      "I-EXP",
+      "O",
+      "B-EXP",
+      "I-EXP",
+      "I-EXP",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "beli",
+      "nasi",
+      "goreng",
+      "mawut",
+      "sama",
+      "telur",
+      "15k"
+    ],
+    "labels": [
+      "O",
+      "B-EXP",
+      "I-EXP",
+      "I-EXP",
+      "O",
+      "I-EXP",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "mie",
+      "ayam",
+      "10k",
+      "parkir",
+      "2k"
+    ],
+    "labels": [
+      "B-EXP",
+      "I-EXP",
+      "B-AMT",
+      "B-EXP",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "mia",
+      "ayam",
+      "20k"
+    ],
+    "labels": [
+      "B-EXP",
+      "I-EXP",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "mi",
+      "ayam",
+      "15k"
+    ],
+    "labels": [
+      "B-EXP",
+      "I-EXP",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "mi",
+      "ayam",
+      "50k"
+    ],
+    "labels": [
+      "B-EXP",
+      "I-EXP",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "uang",
+      "persembahan",
+      "10k"
+    ],
+    "labels": [
+      "B-EXP",
+      "I-EXP",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "beli",
+      "kopken",
+      "aren",
+      "latte",
+      "25k"
+    ],
+    "labels": [
+      "O",
+      "B-EXP",
+      "I-EXP",
+      "I-EXP",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "beli",
+      "nasi",
+      "padang",
+      "10000"
+    ],
+    "labels": [
+      "O",
+      "B-EXP",
+      "I-EXP",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "kipas",
+      "angin",
+      "maspion",
+      "250k"
+    ],
+    "labels": [
+      "B-EXP",
+      "I-EXP",
+      "I-EXP",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "dapet",
+      "gajian",
+      "bulan",
+      "ini",
+      "1500k"
+    ],
+    "labels": [
+      "B-EXP",
+      "B-EXP",
+      "I-EXP",
+      "O",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "beli",
+      "susu",
+      "kental",
+      "manis",
+      "34k"
+    ],
+    "labels": [
+      "O",
+      "B-EXP",
+      "I-EXP",
+      "I-EXP",
+      "B-AMT"
+    ]
+  },
+  {
+    "tokens": [
+      "es",
+      "teh",
+      "dandang",
+      "3500",
+      "parkir",
+      "2k",
+      "pecel",
+      "garahan",
+      "12k"
+    ],
+    "labels": [
+      "B-EXP",
+      "I-EXP",
+      "I-EXP",
+      "B-AMT",
+      "B-EXP",
+      "B-AMT",
+      "B-EXP",
+      "I-EXP",
+      "B-AMT"
+    ]
+  }
+]
