@@ -1,1 +1,20 @@
+# Virtual environment
 .venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Model hasil training
+models/*.pkl
+models/*.joblib
+
+# Environment variables / API keys
+.env
+
+# Editor & OS
+.vscode/
+.DS_Store
+Thumbs.db
