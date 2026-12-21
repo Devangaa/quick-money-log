@@ -1,228 +1,258 @@
 [
   {
-    "tokens": [
-      "beli",
-      "mie",
-      "goreng",
-      "di",
-      "warung",
-      "60k"
-    ],
-    "labels": [
-      "O",
-      "B-EXP",
-      "I-EXP",
-      "O",
-      "O",
-      "B-AMT"
-    ]
+    "tokens": ["beli", "mie", "goreng", "di", "warung", "60k"],
+    "labels": ["O", "B-EXP", "I-EXP", "O", "O", "B-AMT"]
   },
   {
-    "tokens": [
-      "ke",
-      "warung",
-      "bu",
-      "ija",
-      "beli",
-      "ayam",
-      "mentah",
-      "segar",
-      "40k"
-    ],
-    "labels": [
-      "O",
-      "O",
-      "B-EXP",
-      "I-EXP",
-      "O",
-      "B-EXP",
-      "I-EXP",
-      "I-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["ke", "warung", "bu", "ija", "beli", "ayam", "mentah", "segar", "40k"],
+    "labels": ["O", "O", "B-EXP", "I-EXP", "O", "B-EXP", "I-EXP", "I-EXP", "B-AMT"]
   },
   {
-    "tokens": [
-      "beli",
-      "nasi",
-      "goreng",
-      "mawut",
-      "sama",
-      "telur",
-      "15k"
-    ],
-    "labels": [
-      "O",
-      "B-EXP",
-      "I-EXP",
-      "I-EXP",
-      "O",
-      "I-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["beli", "nasi", "goreng", "mawut", "sama", "telur", "15k"],
+    "labels": ["O", "B-EXP", "I-EXP", "I-EXP", "O", "I-EXP", "B-AMT"]
   },
   {
-    "tokens": [
-      "mie",
-      "ayam",
-      "10k",
-      "parkir",
-      "2k"
-    ],
-    "labels": [
-      "B-EXP",
-      "I-EXP",
-      "B-AMT",
-      "B-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["mie", "ayam", "10k", "parkir", "2k"],
+    "labels": ["B-EXP", "I-EXP", "B-AMT", "B-EXP", "B-AMT"]
   },
   {
-    "tokens": [
-      "mia",
-      "ayam",
-      "20k"
-    ],
-    "labels": [
-      "B-EXP",
-      "I-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["mia", "ayam", "20k"],
+    "labels": ["B-EXP", "I-EXP", "B-AMT"]
   },
   {
-    "tokens": [
-      "mi",
-      "ayam",
-      "15k"
-    ],
-    "labels": [
-      "B-EXP",
-      "I-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["mi", "ayam", "15k"],
+    "labels": ["B-EXP", "I-EXP", "B-AMT"]
   },
   {
-    "tokens": [
-      "mi",
-      "ayam",
-      "50k"
-    ],
-    "labels": [
-      "B-EXP",
-      "I-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["mi", "ayam", "50k"],
+    "labels": ["B-EXP", "I-EXP", "B-AMT"]
   },
   {
-    "tokens": [
-      "uang",
-      "persembahan",
-      "10k"
-    ],
-    "labels": [
-      "B-EXP",
-      "I-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["uang", "persembahan", "10k"],
+    "labels": ["B-EXP", "I-EXP", "B-AMT"]
   },
   {
-    "tokens": [
-      "beli",
-      "kopken",
-      "aren",
-      "latte",
-      "25k"
-    ],
-    "labels": [
-      "O",
-      "B-EXP",
-      "I-EXP",
-      "I-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["beli", "kopken", "aren", "latte", "25k"],
+    "labels": ["O", "B-EXP", "I-EXP", "I-EXP", "B-AMT"]
   },
   {
-    "tokens": [
-      "beli",
-      "nasi",
-      "padang",
-      "10000"
-    ],
-    "labels": [
-      "O",
-      "B-EXP",
-      "I-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["beli", "nasi", "padang", "10000"],
+    "labels": ["O", "B-EXP", "I-EXP", "B-AMT"]
   },
   {
-    "tokens": [
-      "kipas",
-      "angin",
-      "maspion",
-      "250k"
-    ],
-    "labels": [
-      "B-EXP",
-      "I-EXP",
-      "I-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["kipas", "angin", "maspion", "250k"],
+    "labels": ["B-EXP", "I-EXP", "I-EXP", "B-AMT"]
   },
   {
-    "tokens": [
-      "dapet",
-      "gajian",
-      "bulan",
-      "ini",
-      "1500k"
-    ],
-    "labels": [
-      "B-EXP",
-      "B-EXP",
-      "I-EXP",
-      "O",
-      "B-AMT"
-    ]
+    "tokens": ["dapet", "gajian", "bulan", "ini", "1500k"],
+    "labels": ["B-EXP", "B-EXP", "I-EXP", "O", "B-AMT"]
   },
   {
-    "tokens": [
-      "beli",
-      "susu",
-      "kental",
-      "manis",
-      "34k"
-    ],
-    "labels": [
-      "O",
-      "B-EXP",
-      "I-EXP",
-      "I-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["beli", "susu", "kental", "manis", "34k"],
+    "labels": ["O", "B-EXP", "I-EXP", "I-EXP", "B-AMT"]
   },
   {
-    "tokens": [
-      "es",
-      "teh",
-      "dandang",
-      "3500",
-      "parkir",
-      "2k",
-      "pecel",
-      "garahan",
-      "12k"
-    ],
-    "labels": [
-      "B-EXP",
-      "I-EXP",
-      "I-EXP",
-      "B-AMT",
-      "B-EXP",
-      "B-AMT",
-      "B-EXP",
-      "I-EXP",
-      "B-AMT"
-    ]
+    "tokens": ["es", "teh", "dandang", "3500", "parkir", "2k", "pecel", "garahan", "12k"],
+    "labels": ["B-EXP", "I-EXP", "I-EXP", "B-AMT", "B-EXP", "B-AMT", "B-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["beli", "ubi", "ungu", "1kg", "150k"],
+    "labels": ["O", "B-EXP", "I-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["bakso", "malang", "1", "porsi", "20k"],
+    "labels": ["B-EXP", "I-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["mie", "gelas", "2", "mangkuk", "15k"],
+    "labels": ["B-EXP", "I-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["jahe", "hangat", "2", "gelas", "15k"],
+    "labels": ["B-EXP", "I-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["nasi", "rendang", "2", "bungkus", "25k"],
+    "labels": ["B-EXP", "I-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["bakso", "15k", "1", "porsi"],
+    "labels": ["B-EXP", "B-AMT", "O", "O"]
+  },
+  {
+    "tokens": ["dapat", "transferan", "klien", "500rb", "terus", "bayar", "kos", "1,5jt", "sama", "beli", "galon", "20rb"],
+    "labels": ["B-INC", "I-INC", "I-INC", "B-AMT", "O", "O", "B-EXP", "B-AMT", "O", "O", "B-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["pulang", "kerja", "mampir", "ke", "warung", "mbok", "ijah", "beli", "sayur", "bayam", "10k", "sama", "tempe", "goreng", "15k"],
+    "labels": ["O", "O", "O", "O", "O", "O", "O", "O", "B-EXP", "I-EXP", "B-AMT", "O", "B-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["pesan", "kopi", "susu", "3", "cup", "60k", "sama", "gorengan", "5", "buah", "10rb"],
+    "labels": ["O", "B-EXP", "I-EXP", "O", "O", "B-AMT", "O", "B-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["beli", "beras", "65ribu", "minyak", "32000", "telur", "rp28.000", "bayar", "kontrakan", "1,5jt"],
+    "labels": ["O", "B-EXP", "B-AMT", "B-EXP", "B-AMT", "B-EXP", "B-AMT", "O", "B-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["minum", "es", "teh", "4k"],
+    "labels": ["O", "B-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["dapat", "bonus", "lembur", "260k"],
+    "labels": ["B-INC", "I-INC", "I-INC", "B-AMT"]
+  },
+  {
+    "tokens": ["halo"],
+    "labels": ["O"]
+  },
+  {
+    "tokens": ["beli", "matcha", "latte", "38rb", "bayar", "vidio", "39rb", "servis", "kulkas", "150rb"],
+    "labels": ["O", "B-EXP", "I-EXP", "B-AMT", "O", "B-EXP", "B-AMT", "B-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["aku", "adalah", "seorang", "dengan", "5000", "kemampuan"],
+    "labels": ["O", "O", "O", "O", "B-AMT", "O"]
+  },
+  {
+    "tokens": ["aku", "adalah", "seorang", "kapten"],
+    "labels": ["O", "O", "O", "O"]
+  },
+  {
+    "tokens": ["alpukat", "5", "kg", "50k"],
+    "labels": ["B-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["jambu", "air", "24k", "1500k"],
+    "labels": ["B-EXP", "I-EXP", "B-AMT", "B-AMT"]
+  },
+  {
+    "tokens": ["seblak", "pedas", "2", "porsi", "45k"],
+    "labels": ["B-EXP", "I-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["lampu", "belajar", "150k"],
+    "labels": ["B-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["bakso", "mercon", "50k"],
+    "labels": ["B-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["beli", "obat", "untuk", "ibu", "45rb"],
+    "labels": ["O", "B-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["uang", "makan", "dari", "kantor", "50rb"],
+    "labels": ["B-INC", "I-INC", "I-INC", "I-INC", "B-AMT"]
+  },
+  {
+    "tokens": ["bayar", "utang", "ke", "warung", "25rb"],
+    "labels": ["O", "B-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["dapat", "kiriman", "buat", "bayar", "kos", "1jt"],
+    "labels": ["B-INC", "I-INC", "I-INC", "I-INC", "I-INC", "B-AMT"]
+  },
+  {
+    "tokens": ["dikasih", "ibu", "untuk", "bayar", "wifi", "150rb"],
+    "labels": ["B-INC", "I-INC", "I-INC", "I-INC", "I-INC", "B-AMT"]
+  },
+  {
+    "tokens": ["uang", "saku", "untuk", "adik", "50rb"],
+    "labels": ["B-EXP", "I-EXP", "I-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["beli", "kado", "buat", "teman", "100rb"],
+    "labels": ["O", "B-EXP", "I-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["uang", "transport", "ke", "stasiun", "20rb"],
+    "labels": ["B-EXP", "I-EXP", "I-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["ganti", "uang", "parkir", "teman", "5rb"],
+    "labels": ["B-EXP", "I-EXP", "I-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["sisa", "uang", "belanja", "15rb"],
+    "labels": ["B-INC", "I-INC", "I-INC", "B-AMT"]
+  },
+  {
+    "tokens": ["bayar", "parkir", "motor", "di", "mall", "5rb"],
+    "labels": ["O", "B-EXP", "I-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["kirim", "paket", "ke", "rumah", "orang", "tua", "35rb"],
+    "labels": ["O", "B-EXP", "I-EXP", "I-EXP", "I-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["beli", "roti", "bakar", "buat", "sarapan", "keluarga", "30rb"],
+    "labels": ["O", "B-EXP", "I-EXP", "O", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["beli", "vitamin", "untuk", "nenek", "10k"],
+    "labels": ["O", "B-EXP", "I-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["ke", "warung", "mbok", "ijah", "bayar", "ikan", "lele", "44k"],
+    "labels": ["O", "O", "O", "O", "O", "B-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["barusan", "cilok", "10rb"],
+    "labels": ["O", "B-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["malam", "ini", "galon", "10ribu"],
+    "labels": ["O", "O", "B-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["kemarin", "pesan", "ayam", "bakar", "50000", "tempe", "goreng", "18rb", "jus", "alpukat", "10k"],
+    "labels": ["O", "O", "B-EXP", "I-EXP", "B-AMT", "B-EXP", "I-EXP", "B-AMT", "B-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["ke", "warung", "mbok", "ijah", "air", "mineral", "3", "botol", "25rb"],
+    "labels": ["O", "O", "O", "O", "B-EXP", "I-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["tadi", "pagi", "ke", "warung", "mbok", "ijah", "bakso", "malang", "18rb", "order", "gojek", "32000"],
+    "labels": ["O", "O", "O", "O", "O", "O", "B-EXP", "I-EXP", "B-AMT", "O", "B-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["barusan", "bayar", "pulsa", "15000", "plus", "bakso", "malang", "3rb", "bohlam", "lampu", "150rb"],
+    "labels": ["O", "O", "B-EXP", "B-AMT", "O", "B-EXP", "I-EXP", "B-AMT", "B-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["tadi", "malam", "ke", "warung", "mbok", "ijah", "nasi", "goreng", "2rb", "pesan", "spidol", "10rb"],
+    "labels": ["O", "O", "O", "O", "O", "O", "B-EXP", "I-EXP", "B-AMT", "O", "B-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["di", "warung", "beli", "tepung", "terigu", "rose", "brand", "1", "bungkus", "15k"],
+    "labels": ["O", "O", "O", "B-EXP", "I-EXP", "I-EXP", "I-EXP", "O", "O", "B-AMT"]
+  },
+  {
+    "tokens": ["utang", "ke", "dimas", "buat", "beli", "bensin", "50rb"],
+    "labels": ["B-INC", "I-INC", "I-INC", "I-INC", "I-INC", "I-INC", "B-AMT"]
+  },
+  {
+    "tokens": ["patungan", "kado", "pernikahan", "budi", "100k"],
+    "labels": ["O", "B-EXP", "I-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["ongkir", "gosend", "kirim", "kue", "22rb"],
+    "labels": ["B-EXP", "I-EXP", "I-EXP", "I-EXP", "B-AMT"]
+  },
+  {
+    "tokens": ["uang", "saku", "bulanan", "dari", "orang", "tua", "1.5jt"],
+    "labels": ["B-INC", "I-INC", "I-INC", "I-INC", "I-INC", "I-INC", "B-AMT"]
+  },
+  {
+    "tokens": ["dikasih", "tip", "sama", "customer", "20rb"],
+    "labels": ["B-INC", "I-INC", "I-INC", "I-INC", "B-AMT"]
+  },
+  {
+    "tokens": ["menalangi", "makan", "siang", "teman", "kantor", "45rb"],
+    "labels": ["O", "B-EXP", "I-EXP", "I-EXP", "I-EXP", "B-AMT"]
   }
 ]

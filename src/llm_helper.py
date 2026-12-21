@@ -6,7 +6,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from features import is_amount_like
+from features import is_amount_like, strip_leading_exp_fillers
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 VALID_LABELS = {"O", "B-EXP", "I-EXP", "B-INC", "I-INC", "B-AMT"}
@@ -14,6 +14,7 @@ VALID_LABELS = {"O", "B-EXP", "I-EXP", "B-INC", "I-INC", "B-AMT"}
 CORRECTION_SCHEMA = {
     "type": "object",
     "properties": {
+        "is_transaction": {"type": "boolean"},
         "items": {
             "type": "array",
             "items": {
@@ -24,37 +25,54 @@ CORRECTION_SCHEMA = {
                 },
                 "required": ["word", "label"],
             },
-        }
+        },
     },
-    "required": ["items"],
+    "required": ["is_transaction", "items"],
 }
 
-SYSTEM_PROMPT = """Kamu adalah asisten koreksi ejaan dan pelabel BIO untuk catatan keuangan bahasa Indonesia.
-Kembalikan JSON {"items": [{"word": "...", "label": "..."}]} untuk setiap kata secara berurutan.
+SYSTEM_PROMPT = """Kamu adalah asisten koreksi ejaan, verifikasi transaksi, dan pelabel BIO untuk catatan keuangan bahasa Indonesia.
+Kembalikan JSON {"is_transaction": true/false, "items": [{"word": "...", "label": "..."}]} untuk setiap kata secara berurutan.
 
 Aturan:
-1. Perbaiki typo/singkatan jelas menjadi kata baku huruf kecil (mis. "bli" -> "beli", "netplik" -> "netflix"), KECUALI nominal uang (biarkan "15k", "40rb", "10000" tetap utuh).
-2. Label BIO:
-   - B-EXP: kata pertama nama pengeluaran (barang/makanan/jasa).
-   - I-EXP: kata lanjutan dari nama pengeluaran yang sama.
-   - B-INC: kata pertama sumber pemasukan.
-   - I-INC: kata lanjutan dari sumber pemasukan yang sama.
+1. Tentukan `is_transaction`:
+   - `true`: jika kalimat mencatat satu atau beberapa pengeluaran/pemasukan uang yang nyata/sudah terjadi (meskipun panjang atau ada beberapa item berderet tanpa kata sambung seperti "pulsa 15000 bakso 3rb lampu 150rb").
+   - `false`: jika kalimat hanya obrolan biasa, cerita, angka non-uang ("1500 penumpang", "tahun 2026"), pembatalan ("batal beli..."), atau angan-angan/rencana ("andai bisa beli...", "besok mau beli..."). Jika `false`, beri semua kata label "O".
+2. Perbaiki typo/singkatan jelas menjadi kata baku huruf kecil (mis. "bli" -> "beli", "netplik" -> "netflix"), KECUALI nominal uang (biarkan "15k", "40rb", "10000" tetap utuh).
+3. Label BIO:
+   - B-EXP / I-EXP: nama pengeluaran (barang/makanan/jasa). Kata kerja pengantar seperti "beli", "bayar", "jajan", "pesan", "kirim", "transfer", "isi", "topup" wajib diberi label "O", B-EXP dimulai dari nama barang/jasanya.
+   - B-INC / I-INC: sumber pemasukan.
    - B-AMT: nominal uang (15k, 40rb, 10000, 1,5jt).
-   - O: kata pengantar/waktu/lokasi/sambung (beli, bayar, di, warung, tadi, malam, dan, sama).
-3. Jangan memulai B-EXP/B-INC baru sebelum item sebelumnya mendapat B-AMT. Jika hanya ada 1 nominal di akhir, gabungkan dengan I-EXP/I-INC.
+   - O: kata pengantar/waktu/lokasi/sambung/kuantitas ("1 porsi", "2 gelas").
+4. Jangan memulai B-EXP/B-INC baru sebelum item sebelumnya mendapat B-AMT.
+5. Nominal (B-AMT) boleh muncul di depan nama item (mis. "20k buat beli bakso").
+6. Jika kalimat diawali kata pemasukan seperti "dapat kiriman buat ...", "kembalian beli ...", atau "dikasih ... untuk ...", dan hanya ada 1 nominal di akhir, seluruh kalimat itu adalah PEMASUKAN (`B-INC`/`I-INC`), bukan pengeluaran!
 
 Contoh:
+Input: ["dapat", "kiriman", "buat", "bayar", "kos", "1jt"]
+Output: {"is_transaction": true, "items": [{"word": "dapat", "label": "B-INC"}, {"word": "kiriman", "label": "I-INC"}, {"word": "buat", "label": "I-INC"}, {"word": "bayar", "label": "I-INC"}, {"word": "kos", "label": "I-INC"}, {"word": "1jt", "label": "B-AMT"}]}
+
+Input: ["kembalian", "beli", "bensin", "10rb"]
+Output: {"is_transaction": true, "items": [{"word": "kembalian", "label": "B-INC"}, {"word": "beli", "label": "I-INC"}, {"word": "bensin", "label": "I-INC"}, {"word": "10rb", "label": "B-AMT"}]}
+Input: ["andai", "bisa", "beli", "motor", "15jt"]
+Output: {"is_transaction": false, "items": [{"word": "andai", "label": "O"}, {"word": "bisa", "label": "O"}, {"word": "beli", "label": "O"}, {"word": "motor", "label": "O"}, {"word": "15jt", "label": "O"}]}
+
+Input: ["seorang", "kapten", "dengan", "1500", "penumpang"]
+Output: {"is_transaction": false, "items": [{"word": "seorang", "label": "O"}, {"word": "kapten", "label": "O"}, {"word": "dengan", "label": "O"}, {"word": "1500", "label": "O"}, {"word": "penumpang", "label": "O"}]}
+
+Input: ["barusan", "bayar", "pulsa", "15000", "plus", "bakso", "malang", "3rb", "bohlam", "lampu", "150rb"]
+Output: {"is_transaction": true, "items": [{"word": "barusan", "label": "O"}, {"word": "bayar", "label": "O"}, {"word": "pulsa", "label": "B-EXP"}, {"word": "15000", "label": "B-AMT"}, {"word": "plus", "label": "O"}, {"word": "bakso", "label": "B-EXP"}, {"word": "malang", "label": "I-EXP"}, {"word": "3rb", "label": "B-AMT"}, {"word": "bohlam", "label": "B-EXP"}, {"word": "lampu", "label": "I-EXP"}, {"word": "150rb", "label": "B-AMT"}]}
+
+Input: ["beli", "obat", "flu", "buat", "adik", "25rb"]
+Output: {"is_transaction": true, "items": [{"word": "beli", "label": "O"}, {"word": "obat", "label": "B-EXP"}, {"word": "flu", "label": "I-EXP"}, {"word": "buat", "label": "I-EXP"}, {"word": "adik", "label": "I-EXP"}, {"word": "25rb", "label": "B-AMT"}]}
+
 Input: ["soto", "ayam", "15k"]
-Output: {"items": [{"word": "soto", "label": "B-EXP"}, {"word": "ayam", "label": "I-EXP"}, {"word": "15k", "label": "B-AMT"}]}
+Output: {"is_transaction": true, "items": [{"word": "soto", "label": "B-EXP"}, {"word": "ayam", "label": "I-EXP"}, {"word": "15k", "label": "B-AMT"}]}
 
-Input: ["bli", "bubur", "ayam", "40k"]
-Output: {"items": [{"word": "beli", "label": "O"}, {"word": "bubur", "label": "B-EXP"}, {"word": "ayam", "label": "I-EXP"}, {"word": "40k", "label": "B-AMT"}]}
-
-Input: ["beli", "nasi", "goreng", "mawut", "sama", "telur", "15k"]
-Output: {"items": [{"word": "beli", "label": "O"}, {"word": "nasi", "label": "B-EXP"}, {"word": "goreng", "label": "I-EXP"}, {"word": "mawut", "label": "I-EXP"}, {"word": "sama", "label": "O"}, {"word": "telur", "label": "I-EXP"}, {"word": "15k", "label": "B-AMT"}]}
+Input: ["tahu", "kuning", "kediri", "1", "porsi", "50k"]
+Output: {"is_transaction": true, "items": [{"word": "tahu", "label": "B-EXP"}, {"word": "kuning", "label": "I-EXP"}, {"word": "kediri", "label": "I-EXP"}, {"word": "1", "label": "O"}, {"word": "porsi", "label": "O"}, {"word": "50k", "label": "B-AMT"}]}
 
 Input: ["dikasih", "bapak", "10000"]
-Output: {"items": [{"word": "dikasih", "label": "B-INC"}, {"word": "bapak", "label": "I-INC"}, {"word": "10000", "label": "B-AMT"}]}
+Output: {"is_transaction": true, "items": [{"word": "dikasih", "label": "B-INC"}, {"word": "bapak", "label": "I-INC"}, {"word": "10000", "label": "B-AMT"}]}
 """
 
 
@@ -73,7 +91,7 @@ def _resolve_provider(override: str | None = None) -> tuple[str, str]:
         model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
         return "gemini", model
     if provider == "ollama":
-        model = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b").strip() or "qwen2.5:1.5b"
+        model = os.getenv("OLLAMA_MODEL", "qwen3:1.7b").strip() or "qwen3:1.7b"
         return "ollama", model
     raise RuntimeError(f"LLM_PROVIDER '{provider}' tidak dikenal. Gunakan 'ollama' atau 'gemini'.")
 
@@ -84,9 +102,10 @@ def get_active_llm_label(provider: str | None = None) -> str:
     return f"{name} ({model})"
 
 
-def _parse_and_validate_result(raw_text: str, source: str) -> tuple[list[str], list[str]]:
+def _parse_and_validate_result(raw_text: str, source: str) -> tuple[bool, list[str], list[str]]:
     try:
         parsed = json.loads(raw_text)
+        is_tx = bool(parsed.get("is_transaction", True))
         items = parsed["items"]
         tokens = [str(item["word"]).strip() for item in items if str(item["word"]).strip()]
         labels = [str(item["label"]).strip() for item in items if str(item["word"]).strip()]
@@ -98,17 +117,21 @@ def _parse_and_validate_result(raw_text: str, source: str) -> tuple[list[str], l
             f"Jumlah tokens ({len(tokens)}) dan labels ({len(labels)}) dari {source} tidak cocok."
         )
 
-    # Pastikan token nominal uang selalu mendapat label B-AMT
+    if not is_tx:
+        return False, tokens, ["O"] * len(tokens)
+
+    # Pastikan nominal uang selalu B-AMT, dan angka non-nominal (mis. "1" porsi) bukan B-AMT
     labels = [
-        "B-AMT" if is_amount_like(tok) else lbl
+        "B-AMT" if is_amount_like(tok) else ("O" if lbl == "B-AMT" else lbl)
         for tok, lbl in zip(tokens, labels)
     ]
+    labels = strip_leading_exp_fillers(tokens, labels)
 
     invalid = [lbl for lbl in labels if lbl not in VALID_LABELS]
     if invalid:
         raise RuntimeError(f"{source} mengembalikan label tidak dikenal: {', '.join(invalid)}")
 
-    return tokens, labels
+    return True, tokens, labels
 
 
 def _call_ollama(tokens: list[str], model: str) -> tuple[list[str], list[str]]:
@@ -128,8 +151,10 @@ def _call_ollama(tokens: list[str], model: str) -> tuple[list[str], list[str]]:
         ],
         "stream": False,
         "format": CORRECTION_SCHEMA,
-        "options": {"temperature": 0},
+        "options": {"temperature": 0, "num_ctx": 1024},
     }
+    if "qwen3" in model.lower():
+        payload["think"] = False
 
     req = urllib.request.Request(
         url,
@@ -139,8 +164,13 @@ def _call_ollama(tokens: list[str], model: str) -> tuple[list[str], list[str]]:
     )
 
     try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
+        with urllib.request.urlopen(req, timeout=120) as resp:
             body = json.loads(resp.read().decode("utf-8"))
+    except TimeoutError as e:
+        raise RuntimeError(
+            f"Ollama ({model}) terlalu lama merespons (timeout 120 detik). "
+            "Model mungkin terlalu berat untuk CPU/RAM saat ini — coba lagi atau ganti ke model lebih ringan / Gemini."
+        ) from e
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", errors="ignore")
         raise RuntimeError(f"Ollama error ({e.code}): {detail[:200]}") from e
@@ -187,6 +217,7 @@ def _call_gemini(tokens: list[str], model: str) -> tuple[list[str], list[str]]:
             "responseSchema": {
                 "type": "OBJECT",
                 "properties": {
+                    "is_transaction": {"type": "BOOLEAN"},
                     "items": {
                         "type": "ARRAY",
                         "items": {
@@ -197,9 +228,9 @@ def _call_gemini(tokens: list[str], model: str) -> tuple[list[str], list[str]]:
                             },
                             "required": ["word", "label"],
                         },
-                    }
+                    },
                 },
-                "required": ["items"],
+                "required": ["is_transaction", "items"],
             },
         },
     }
@@ -217,6 +248,8 @@ def _call_gemini(tokens: list[str], model: str) -> tuple[list[str], list[str]]:
     try:
         with urllib.request.urlopen(req, timeout=20) as resp:
             body = json.loads(resp.read().decode("utf-8"))
+    except TimeoutError as e:
+        raise RuntimeError("Koneksi ke Gemini timeout. Silakan coba lagi.") from e
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", errors="ignore").lower()
         if e.code == 429:
@@ -247,3 +280,61 @@ def correct_with_llm(tokens: list[str], provider: str | None = None) -> tuple[li
     if resolved == "ollama":
         return _call_ollama(tokens, model)
     return _call_gemini(tokens, model)
+
+
+def classify_category_with_llm(
+    item_name: str,
+    tx_type: str,
+    available_categories: list[str],
+    provider: str | None = None,
+) -> str:
+    """Minta LLM memilih kategori terbaik dari daftar kategori yang tersedia."""
+    resolved, model = _resolve_provider(provider)
+    if resolved != "gemini":
+        return "Lainnya"
+
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key or api_key == "isi_api_key_google_ai_studio_kamu":
+        return "Lainnya"
+
+    cats_with_other = list(available_categories) + ["Lainnya"]
+    kind_label = "pemasukan" if tx_type == "income" else "pengeluaran"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    payload = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {
+                        "text": (
+                            f"Pilih 1 kategori paling cocok untuk {kind_label} \"{item_name}\" "
+                            f"dari daftar berikut: {json.dumps(cats_with_other, ensure_ascii=False)}"
+                        )
+                    }
+                ],
+            }
+        ],
+        "generationConfig": {
+            "temperature": 0.0,
+            "responseMimeType": "application/json",
+            "responseSchema": {
+                "type": "OBJECT",
+                "properties": {"category": {"type": "STRING"}},
+                "required": ["category"],
+            },
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        raw_text = body["candidates"][0]["content"]["parts"][0]["text"]
+        cat = str(json.loads(raw_text).get("category", "Lainnya")).strip()
+        return cat if cat in available_categories else "Lainnya"
+    except Exception:
+        return "Lainnya"

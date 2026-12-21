@@ -9,7 +9,7 @@ Sistem ekstraksi entitas transaksi keuangan berbahasa Indonesia dari kalimat beb
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-ML-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)
 ![Rich](https://img.shields.io/badge/Rich-Terminal_UI-16a34a?style=for-the-badge)
 ![Questionary](https://img.shields.io/badge/Questionary-CLI_Menu-15803d?style=for-the-badge)
-![Ollama](https://img.shields.io/badge/Ollama-qwen2.5%3A1.5b-111827?style=for-the-badge&logo=ollama&logoColor=white)
+![Ollama](https://img.shields.io/badge/Ollama-qwen3%3A1.7b-111827?style=for-the-badge&logo=ollama&logoColor=white)
 ![Gemini API](https://img.shields.io/badge/Gemini_API-Flash_Lite-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)
 
 ## Cara Kerja
@@ -37,12 +37,16 @@ Sistem ekstraksi entitas transaksi keuangan berbahasa Indonesia dari kalimat beb
 ```text
 model/
 ├── data/
-│   ├── raw_examples.json       # Dataset latih utama (1.000 kalimat)
-│   ├── test_cases.json         # Dataset uji evaluasi (400 kalimat)
+│   ├── raw_examples.json       # Dataset latih utama (13.000 kalimat)
+│   ├── test_cases/             # 3 skenario uji (30/70, 50/50, 70/30 @ 1.000 kalimat)
 │   ├── learned_examples.json   # Data tambahan dari feedback CLI
+│   ├── non_transactions.json   # Daftar kalimat non-transaksi untuk model Intent
+│   ├── categories.json         # Kamus kategori pemasukan & pengeluaran
+│   ├── keywords.json           # Kamus kata kunci, kata pengisi & kata umum
 │   └── slang_map.json          # Kamus normalisasi singkatan dan typo
 ├── models/
-│   └── crf_quicklog.joblib     # Hasil model CRF terlatih (diabaikan Git)
+│   ├── crf_quicklog.joblib     # Hasil model CRF terlatih (diabaikan Git)
+│   └── intent_quicklog.joblib  # Model Intent transaksi/non-transaksi (diabaikan Git)
 ├── src/
 │   ├── features.py             # Ekstraksi fitur token dan konteks CRF
 │   ├── train.py                # Pelatihan dan laporan evaluasi model
@@ -70,7 +74,7 @@ Salin `.env.example` menjadi `.env` dan sesuaikan penyedia AI yang ingin digunak
 ```env
 LLM_PROVIDER=ollama
 OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=qwen2.5:1.5b
+OLLAMA_MODEL=qwen3:1.7b
 
 # Jika memakai Gemini API (ubah LLM_PROVIDER=gemini):
 GEMINI_API_KEY=isi_api_key_anda
@@ -80,7 +84,7 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 Jika menggunakan Ollama lokal, pastikan Ollama sudah terpasang dan model sudah diunduh:
 
 ```powershell
-ollama pull qwen2.5:1.5b
+ollama pull qwen3:1.7b
 ```
 
 ## Penggunaan
@@ -90,6 +94,8 @@ Jika `.venv` aktif:
 ```powershell
 quicklog start    # Menjalankan CLI pencatatan interaktif
 quicklog train    # Melatih ulang model dan menampilkan laporan evaluasi
+quicklog test     # Menguji model tersimpan pada test_cases.json tanpa training
+quicklog help     # Menampilkan daftar perintah
 ```
 
 Jika `.venv` belum diaktifkan di terminal Windows:
@@ -97,17 +103,21 @@ Jika `.venv` belum diaktifkan di terminal Windows:
 ```powershell
 .\quicklog start
 .\quicklog train
+.\quicklog test
+.\quicklog help
 ```
 
 Di dalam prompt `Catat >`:
 - Ketik kalimat transaksi bebas (contoh: `beli bakso 15rb dan es teh 5rb`).
-- Ketik `latih` untuk melatih ulang model dan melihat metrik evaluasi pada `data/test_cases.json`.
-- Ketik `keluar` untuk menutup aplikasi.
+- Tekan `Alt+L` untuk toggle mode **Auto-Learn ON / Manual**.
+- Tekan `Alt+M` untuk mengganti model AI pada Auto-Learn (**Ollama `qwen3:1.7b`** ↔ **Gemini**).
+- Ketik `kategori` untuk melihat atau menambah kategori dan kata kunci.
+- Ketik `latih` untuk melatih ulang model dengan progress bar dan melihat metrik evaluasi pada `data/test_cases/`.
+- Tekan `Ctrl+C` (atau ketik `keluar`) untuk menutup aplikasi.
 
 ## Evaluasi Model
 
-Evaluasi menggunakan `data/test_cases.json` (400 kalimat, 4.081 token) dengan model yang dilatih pada 1.014 kalimat (`raw_examples.json` + `learned_examples.json`) menghasilkan:
+Evaluasi menggunakan `50_inc_50_exp.json` (1.000 kalimat) dengan model yang dilatih pada 13.049 kalimat (`raw_examples.json` + `learned_examples.json`) menghasilkan:
 
-- **Accuracy:** `0.981`
-- **Macro Avg F1-Score:** `0.959`
-- **Weighted Avg F1-Score:** `0.980`
+- **Accuracy:** `0.988` | **Macro Avg F1:** `0.986` (`B-INC` `1.000`, `I-INC` `1.000`, `B-AMT` `1.000`, `B-EXP` `0.955`, `I-EXP` `0.972`)
+- **Cakupan kategori:** `1532/1548` (`0.990`)

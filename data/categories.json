@@ -1,0 +1,17 @@
+{
+  "expense": {
+    "Makanan & Minuman": ["nasi", "mie", "bakso", "soto", "sate", "ayam", "bubur", "gorengan", "martabak", "pecel", "rawon", "lumpia", "cilok", "seblak", "siomay", "batagor", "gado", "ketoprak", "kopi", "teh", "es", "jus", "susu", "boba", "thai", "roti", "kue", "donat", "makan", "sarapan", "traktir", "jajan", "air", "alpukat", "tepung"],
+    "Tagihan & Kos": ["listrik", "token", "pdam", "tagihan air", "wifi", "internet", "pulsa", "paket", "data", "kos", "kontrakan", "sewa", "cicilan", "bpjs", "iuran", "pajak", "admin"],
+    "Transportasi": ["bensin", "pertamax", "pertalite", "parkir", "tol", "ojol", "ojek", "grab", "gojek", "tiket kereta", "tiket bus", "tiket pesawat", "oli", "ban", "servis", "motor", "mobil", "cuci", "supir", "uang"],
+    "Belanja Harian": ["beras", "telur", "minyak", "gula", "sayur", "tempe", "tahu", "cabai", "bawang", "ikan", "daging", "galon", "sabun", "sampo", "pasta", "deterjen", "tisu", "bohlam", "gembok", "panci", "lemari", "lampu", "sepatu"],
+    "Kesehatan & Perawatan": ["obat", "vitamin", "salep", "plester", "skincare", "sunscreen", "rambut", "apotek", "dokter", "klinik"],
+    "Hiburan & Langganan": ["spotify", "netflix", "vidio", "bioskop", "konser", "game", "kado", "sumbangan", "amplop", "bunga"],
+    "Pendidikan & Kerja": ["buku", "pulpen", "spidol", "kertas", "lem", "flashdisk", "kabel", "mousepad", "charger", "laptop"]
+  },
+  "income": {
+    "Gaji & Tunjangan": ["gaji", "gajian", "bonus", "thr", "lembur", "tunjangan", "insentif", "pesangon", "subsidi", "makan"],
+    "Usaha & Freelance": ["jualan", "jual", "laku", "proyek", "klien", "freelance", "komisi", "honor", "royalti", "sewa", "dagang", "lelang", "afiliasi"],
+    "Investasi & Hadiah": ["dividen", "reksadana", "saham", "cashback", "refund", "tip", "hadiah", "menang", "arisan", "undian", "klaim"],
+    "Pemberian & Lainnya": ["transferan", "kiriman", "dikasih", "orang", "tua", "ayah", "ibu", "bapak", "kembalian", "utang", "pelunasan", "saku", "kaget", "beasiswa", "nemu", "ketemu", "menemukan"]
+  }
+}
