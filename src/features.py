@@ -10,6 +10,8 @@ EXPENSE_HINTS: set[str] = set()
 FILLER_VERBS: set[str] = set()
 UNIT_WORDS: set[str] = set()
 SAFE_COMMON_WORDS: set[str] = set()
+PROTECTED_WORDS: set[str] = set()
+INC_LEAD_FILLERS = {"terima", "dapat", "dapet", "masuk", "diterima", "dapetin"}
 
 
 def reload_keywords():
@@ -26,6 +28,7 @@ def reload_keywords():
         ("filler_verbs", FILLER_VERBS),
         ("unit_words", UNIT_WORDS),
         ("safe_common_words", SAFE_COMMON_WORDS),
+        ("protected_words", PROTECTED_WORDS),
     ]
     for key, target_set in mapping:
         target_set.clear()
@@ -58,6 +61,7 @@ def _context_features(prefix: str, word: str) -> dict:
         f"{prefix}:word.is_amount": is_amount_like(w),
         f"{prefix}:word.is_conj": w in CONJUNCTIONS,
         f"{prefix}:word.is_income_hint": w in INCOME_HINTS,
+        f"{prefix}:word.is_inc_lead": w in INC_LEAD_FILLERS,
         f"{prefix}:word.is_expense_hint": w in EXPENSE_HINTS,
         f"{prefix}:word.is_filler": w in FILLER_VERBS,
         f"{prefix}:word.is_unit": w in UNIT_WORDS,
@@ -79,6 +83,7 @@ def word2features(tokens: list[str], i: int) -> dict:
             break
 
     has_income_left = False
+    has_inc_lead_left = False
     has_expense_left = False
     for j in range(i - 1, -1, -1):
         prev_w = tokens[j].lower()
@@ -86,8 +91,40 @@ def word2features(tokens: list[str], i: int) -> dict:
             break
         if prev_w in INCOME_HINTS:
             has_income_left = True
+        if prev_w in INC_LEAD_FILLERS:
+            has_inc_lead_left = True
         if prev_w in EXPENSE_HINTS:
             has_expense_left = True
+
+    # Deteksi konteks lokasi ("di kos", "di depan kos"), sumber pemasukan ("dari kakak"), & frasa waktu ("bulan ini")
+    loc_modifiers = {"depan", "belakang", "samping", "dalam", "luar", "sebelah", "atas", "bawah", "dekat", "seberang"}
+    prev1 = tokens[i - 1].lower() if i > 0 else ""
+    prev2 = tokens[i - 2].lower() if i > 1 else ""
+    next1 = tokens[i + 1].lower() if i < len(tokens) - 1 else ""
+    after_loc_prep = (prev1 == "di") or (prev2 == "di" and prev1 in loc_modifiers)
+
+    time_nouns = {"hari", "minggu", "bulan", "tahun", "pagi", "siang", "sore", "malam"}
+    time_mods = {"ini", "lalu", "depan", "tadi", "kemarin"}
+    is_time_phrase = (word_lower in time_nouns and next1 in time_mods) or (
+        word_lower in time_mods and prev1 in time_nouns
+    )
+
+    clause_has_dari = False
+    for j in range(i, -1, -1):
+        w_l = tokens[j].lower()
+        if j != i and (is_amount_like(w_l) or w_l in CONJUNCTIONS):
+            break
+        if w_l == "dari":
+            clause_has_dari = True
+            break
+    if not clause_has_dari:
+        for j in range(i + 1, len(tokens)):
+            w_r = tokens[j].lower()
+            if is_amount_like(w_r) or w_r in CONJUNCTIONS:
+                break
+            if w_r == "dari":
+                clause_has_dari = True
+                break
 
     features = {
         "bias": 1.0,
@@ -99,12 +136,17 @@ def word2features(tokens: list[str], i: int) -> dict:
         "word.is_amount": is_amount_like(word_lower),
         "word.is_conj": word_lower in CONJUNCTIONS,
         "word.is_income_hint": word_lower in INCOME_HINTS,
+        "word.is_inc_lead": word_lower in INC_LEAD_FILLERS,
         "word.is_expense_hint": word_lower in EXPENSE_HINTS,
         "word.is_filler": word_lower in FILLER_VERBS,
         "word.is_unit": word_lower in UNIT_WORDS,
         "clause.dist_next_amt": dist_next_amt,
         "clause.has_income_left": has_income_left,
+        "clause.has_inc_lead_left": has_inc_lead_left,
         "clause.has_expense_left": has_expense_left,
+        "clause.has_dari": clause_has_dari,
+        "word.after_loc_prep": after_loc_prep,
+        "word.is_time_phrase": is_time_phrase,
     }
 
     # Konteks 1, 2, dan 3 kata sebelumnya
@@ -147,11 +189,18 @@ def sent2features(tokens: list[str]) -> list[dict]:
     return [word2features(tokens, i) for i in range(len(tokens))]
 
 
-def strip_leading_exp_fillers(tokens: list[str], labels: list[str]) -> list[str]:
-    """Pastikan kata kerja pengantar (beli, bayar, kirim, dll.) di awal B-EXP digeser menjadi O."""
+def strip_leading_fillers(tokens: list[str], labels: list[str]) -> list[str]:
+    """Pastikan kata pengantar di awal B-EXP (beli, bayar, dll.) maupun B-INC (terima, dapat, masuk, dll.) digeser menjadi O."""
     out = list(labels)
     for i in range(len(out) - 1):
-        if out[i] == "B-EXP" and tokens[i].lower() in FILLER_VERBS and out[i + 1] == "I-EXP":
+        w = tokens[i].lower()
+        if out[i] == "B-EXP" and w in FILLER_VERBS and out[i + 1] == "I-EXP":
             out[i] = "O"
             out[i + 1] = "B-EXP"
+        elif out[i] == "B-INC" and w in INC_LEAD_FILLERS and out[i + 1] == "I-INC":
+            out[i] = "O"
+            out[i + 1] = "B-INC"
     return out
+
+
+strip_leading_exp_fillers = strip_leading_fillers

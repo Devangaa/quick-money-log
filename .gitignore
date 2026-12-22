@@ -11,6 +11,10 @@ __pycache__/
 models/*.pkl
 models/*.joblib
 
+# Hasil laporan evaluasi HTML
+testing/*
+!testing/.gitkeep
+
 # Packaging / editable install artifacts
 *.egg-info/
 src/*.egg-info/

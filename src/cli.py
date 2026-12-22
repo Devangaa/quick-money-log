@@ -32,6 +32,7 @@ from features import (
     FILLER_VERBS,
     INCOME_HINTS,
     KEYWORDS_PATH,
+    PROTECTED_WORDS,
     SAFE_COMMON_WORDS,
     UNIT_WORDS,
     is_amount_like,
@@ -78,7 +79,7 @@ def _refresh_configs_if_changed():
         if _FILE_MTIMES.get(CATEGORIES_PATH) != mtime:
             _FILE_MTIMES[CATEGORIES_PATH] = mtime
             CATEGORIES = load_categories()
-            CATEGORY_ML.build(CATEGORIES)
+            _ensure_category_ml().build(CATEGORIES)
 
     if changed_keywords:
         VOCAB_COUNTS, BIGRAM_COUNTS = _build_vocab()
@@ -146,7 +147,14 @@ def save_categories(categories: dict[str, dict[str, list[str]]]):
 
 
 CATEGORIES = load_categories()
-CATEGORY_ML = CategoryMLClassifier(CATEGORIES)
+CATEGORY_ML: CategoryMLClassifier | None = None
+
+
+def _ensure_category_ml() -> CategoryMLClassifier:
+    global CATEGORY_ML
+    if CATEGORY_ML is None:
+        CATEGORY_ML = CategoryMLClassifier(CATEGORIES)
+    return CATEGORY_ML
 
 
 def classify_item_category(name: str, tx_type: str, use_llm_fallback: bool = True) -> str:
@@ -164,7 +172,7 @@ def classify_item_category(name: str, tx_type: str, use_llm_fallback: bool = Tru
                 return cat_name
 
     # 2. Prediksi offline TF-IDF + LogisticRegression (hanya jika keyakinan >= 90%)
-    ml_cat, ml_prob = CATEGORY_ML.predict(lower_name, tx_type)
+    ml_cat, ml_prob = _ensure_category_ml().predict(lower_name, tx_type)
     if ml_cat in cat_map and ml_prob >= CATEGORY_CONFIDENCE_THRESHOLD:
         return ml_cat
 
@@ -181,7 +189,7 @@ def classify_item_category(name: str, tx_type: str, use_llm_fallback: bool = Tru
             if new_kw and new_kw not in cat_map[picked]:
                 cat_map[picked].append(new_kw)
                 save_categories(CATEGORIES)
-                CATEGORY_ML.build(CATEGORIES)
+                _ensure_category_ml().build(CATEGORIES)
             return picked
 
     return "Lainnya"
@@ -216,23 +224,45 @@ def _build_vocab() -> tuple[Counter, dict[str, Counter]]:
     return unigrams, bigrams
 
 
-VOCAB_COUNTS, BIGRAM_COUNTS = _build_vocab()
+VOCAB_COUNTS: Counter = Counter()
+BIGRAM_COUNTS: dict[str, Counter] = defaultdict(Counter)
+SKELETON_INDEX: dict[str, list[str]] = defaultdict(list)
+_VOCAB_LOADED = False
 
 
 def _consonant_skeleton(word: str) -> str:
     return "".join(ch for ch in word if ch not in "aiueo")
 
 
-SKELETON_INDEX: dict[str, list[str]] = defaultdict(list)
-for _w in VOCAB_COUNTS:
-    _sk = _consonant_skeleton(_w)
-    if len(_sk) >= 3:
-        SKELETON_INDEX[_sk].append(_w)
+def _ensure_vocab_loaded():
+    global VOCAB_COUNTS, BIGRAM_COUNTS, SKELETON_INDEX, _VOCAB_LOADED
+    if _VOCAB_LOADED:
+        return
+    VOCAB_COUNTS, BIGRAM_COUNTS = _build_vocab()
+    SKELETON_INDEX = defaultdict(list)
+    for _w in VOCAB_COUNTS:
+        _sk = _consonant_skeleton(_w)
+        if len(_sk) >= 3:
+            SKELETON_INDEX[_sk].append(_w)
+    _VOCAB_LOADED = True
+
+
+def _category_words() -> set[str]:
+    words: set[str] = set()
+    for tx_type in ("expense", "income"):
+        for kw_list in CATEGORIES.get(tx_type, {}).values():
+            for kw in kw_list:
+                for part in kw.lower().split():
+                    if part.isalpha():
+                        words.add(part)
+    return words
 
 
 def autocorrect_tokens(tokens: list[str]) -> tuple[list[str], list[str]]:
     """Perbaiki typo & singkatan konsonan (mis. mkn->makan, grg->goreng) dari kosakata latih."""
+    _ensure_vocab_loaded()
     vocab_words = list(VOCAB_COUNTS.keys())
+    cat_words = _category_words()
     corrected: list[str] = []
     notes: list[str] = []
 
@@ -244,11 +274,14 @@ def autocorrect_tokens(tokens: list[str]) -> tuple[list[str], list[str]]:
             or not w.isalpha()
             or w in VOCAB_COUNTS
             or w in SAFE_COMMON_WORDS
+            or w in PROTECTED_WORDS
+            or w in cat_words
         ):
             corrected.append(tok)
             continue
 
-        cutoff = 0.65 if not any(v in w for v in "aiueo") else 0.72
+        is_no_vowel = not any(v in w for v in "aiueo")
+        cutoff = 0.65 if is_no_vowel else 0.78
         matches = set(difflib.get_close_matches(w, vocab_words, n=20, cutoff=cutoff))
         skeleton_hits = set(SKELETON_INDEX.get(w, []))
         candidates = matches | skeleton_hits
@@ -265,6 +298,12 @@ def autocorrect_tokens(tokens: list[str]) -> tuple[list[str], list[str]]:
         for cand in candidates:
             sim = difflib.SequenceMatcher(None, w, cand).ratio()
             is_skel = 1 if cand in skeleton_hits else 0
+            # Cegah kata awam berubah ke kata lain yang huruf depannya beda (mis. rantai -> ganti)
+            if not is_skel:
+                if w[0] != cand[0] and not (len(w) >= 6 and sim >= 0.85):
+                    continue
+                if sim < 0.80:
+                    continue
             ctx_hits = 0
             if prev_w:
                 ctx_hits += BIGRAM_COUNTS.get(prev_w, {}).get(cand, 0)
@@ -273,7 +312,7 @@ def autocorrect_tokens(tokens: list[str]) -> tuple[list[str], list[str]]:
             # Jangan ubah kata baru menjadi kata hubung/pengisi tanpa bukti konteks bigram
             if cand in function_words and ctx_hits == 0:
                 continue
-            if is_skel or ctx_hits > 0 or sim >= 0.78:
+            if is_skel or ctx_hits > 0 or sim >= 0.80:
                 score = (1 if ctx_hits > 0 else 0, is_skel, round(sim, 4), ctx_hits + VOCAB_COUNTS[cand])
                 if score > best_score:
                     best_score = score
@@ -528,7 +567,9 @@ def render_header(notice: str | None = None, auto_learn: bool = True, auto_provi
     cmds.append("kategori", style="bold #4ade80")
     cmds.append(": atur  •  ", style="#9ca3af")
     cmds.append("latih", style="bold #4ade80")
-    cmds.append(": evaluasi  •  ", style="#9ca3af")
+    cmds.append(": latih  •  ", style="#9ca3af")
+    cmds.append("test", style="bold #4ade80")
+    cmds.append(": uji  •  ", style="#9ca3af")
     cmds.append("ctrl+c", style="bold #4ade80")
     cmds.append(": tutup", style="#9ca3af")
 
@@ -778,19 +819,31 @@ def prompt_feedback(tokens: list[str], pred_labels: list[str], crf) -> tuple[obj
         labels_to_save = ai_labels
         new_slang_pairs = save_new_slang_pairs(tokens, ai_tokens)
     elif choice == "manual":
-        console.print(f"\n[bold #86efac]Token ({len(tokens)}):[/bold #86efac] {' '.join(tokens)}")
-        console.print(f"[dim]Label valid: {', '.join(sorted(VALID_LABELS))}[/dim]")
-        raw_labels = input(f"Masukkan {len(tokens)} label (pisahkan spasi, Enter=batal) > ").strip()
-        if not raw_labels:
-            return crf, "Koreksi manual dibatalkan."
-
-        corrected = raw_labels.split()
-        if len(corrected) != len(tokens):
-            return crf, f"[!] Jumlah label tidak cocok ({len(corrected)} vs {len(tokens)} token)."
-        invalid = [lbl for lbl in corrected if lbl not in VALID_LABELS]
-        if invalid:
-            return crf, f"[!] Label tidak dikenal: {', '.join(invalid)}."
+        label_desc = {
+            "B-EXP": "B-EXP  (awal nama pengeluaran)",
+            "I-EXP": "I-EXP  (lanjutan nama pengeluaran)",
+            "B-INC": "B-INC  (awal sumber pemasukan)",
+            "I-INC": "I-INC  (lanjutan sumber pemasukan)",
+            "B-AMT": "B-AMT  (nominal uang)",
+            "O": "O      (kata pengantar / bukan item)",
+        }
+        label_order = ["B-EXP", "I-EXP", "B-INC", "I-INC", "B-AMT", "O"]
+        console.print(f"\n[bold #86efac]Kalimat ({len(tokens)} kata):[/bold #86efac] {' '.join(tokens)}")
+        corrected: list[str] = []
+        for idx, (tok, pred_lbl) in enumerate(zip(tokens, pred_labels), start=1):
+            ordered = [pred_lbl] + [l for l in label_order if l != pred_lbl]
+            opts = [
+                (lbl, f"{label_desc[lbl]}  [prediksi]" if lbl == pred_lbl else label_desc[lbl])
+                for lbl in ordered
+            ]
+            opts.append(("__cancel__", "Batal koreksi manual"))
+            picked = select_option(f"[{idx}/{len(tokens)}] Label untuk '{tok}':", opts)
+            if picked == "__cancel__":
+                return crf, "Koreksi manual dibatalkan."
+            corrected.append(picked)
         labels_to_save = corrected
+        console.print()
+        print_prediction(tokens, labels_to_save, title="Hasil Koreksi Manual")
     else:
         return crf, None
 
@@ -832,6 +885,7 @@ def get_prediction_confidence(crf, features: list[dict], pred_labels: list[str])
 
 def find_unknown_tokens(tokens: list[str]) -> list[str]:
     """Cari kata baru yang belum ada di VOCAB_COUNTS maupun SAFE_COMMON_WORDS."""
+    _ensure_vocab_loaded()
     return [
         tok
         for tok in tokens
@@ -1074,6 +1128,11 @@ def main():
             render_header(auto_learn=auto_learn, auto_provider=auto_provider)
             console.print()
             crf = train_and_save(verbose=True)
+            continue
+        if text.lower() in ("test", "uji"):
+            render_header(auto_learn=auto_learn, auto_provider=auto_provider)
+            console.print()
+            evaluate_model(crf)
             continue
 
         tokens, typo_notes = tokenize(text, return_notes=True)

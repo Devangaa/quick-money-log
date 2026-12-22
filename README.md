@@ -17,9 +17,11 @@ Sistem ekstraksi entitas transaksi keuangan berbahasa Indonesia dari kalimat beb
 1. **Normalisasi Token** (`src/cli.py`, `data/slang_map.json`)
    Input kalimat dipecah per kata, tanda baca di tepi token dibersihkan, dan singkatan atau typo yang terdaftar di `data/slang_map.json` diubah ke bentuk baku sebelum diproses.
 2. **Ekstraksi Fitur & Pelabelan CRF** (`src/features.py`, `src/train.py`)
-   Setiap token diekstrak fiturnya (bentuk kata, akhiran, pola nominal rupiah, kamus kata kunci pemasukan/pengeluaran/kata pengisi, serta konteks 2 kata sebelum dan sesudahnya). Model `sklearn-crfsuite` memprediksi urutan label BIO untuk seluruh kalimat.
-3. **Koreksi & Pembelajaran Berkelanjutan** (`src/llm_helper.py`, `data/learned_examples.json`)
-   Hasil prediksi CRF dapat langsung disimpan, dilewati, dikoreksi manual, atau dikirim ke Ollama/Gemini untuk perbaikan ejaan dan pelabelan ulang. Data yang dikonfirmasi disimpan ke `data/learned_examples.json` (dengan pengecekan duplikat pola dan kemiripan typo), lalu model CRF dilatih ulang otomatis.
+   Setiap token diekstrak fiturnya (bentuk kata, akhiran, pola nominal rupiah, kamus kata kunci pemasukan/pengeluaran/kata pengisi, konteks `±3` kata, serta fitur klausa seperti jarak ke nominal, `clause.has_dari`, `word.after_loc_prep`, `word.is_time_phrase`, dan `is_inc_lead`). Model `sklearn-crfsuite` memprediksi urutan label BIO, lalu `strip_leading_fillers` menggeser kata pengantar (`beli`, `bayar`, `terima`, `dapat`, `masuk`, dll.) ke `O`.
+3. **Deteksi Non-Transaksi & Klasifikasi Kategori** (`src/classifiers.py`, `data/categories.json`)
+   Model Intent (`intent_quicklog.joblib`, `TF-IDF + LogisticRegression`) menyaring obrolan biasa/rencana/pembatalan sebelum masuk ke CRF. Kategori item ditentukan secara berlapis: pencocokan kata kunci `categories.json`, `CategoryMLClassifier` offline (ambang `0.90`), dan fallback ke Gemini saat dipakai di CLI.
+4. **Koreksi, Auto-Learn & Laporan HTML** (`src/llm_helper.py`, `src/report_template.html`)
+   Saat Auto-Learn aktif (atau lewat menu manual per kata), prediksi yang ragu (`< 90%`) atau memuat kata baru diteruskan ke Ollama/Gemini dengan skema JSON berbatas `enum`, perbaikan BIO otomatis, dan penjagaan token nominal agar tidak hilang. Evaluasi (`quicklog test` / `quicklog train` / perintah `test` di CLI) otomatis menyimpan laporan HTML ke folder `testing/`.
 
 ## Skema Label BIO
 
@@ -37,19 +39,23 @@ Sistem ekstraksi entitas transaksi keuangan berbahasa Indonesia dari kalimat beb
 ```text
 model/
 ├── data/
-│   ├── raw_examples.json       # Dataset latih utama (13.000 kalimat)
-│   ├── test_cases/             # 3 skenario uji (30/70, 50/50, 70/30 @ 1.000 kalimat)
-│   ├── learned_examples.json   # Data tambahan dari feedback CLI
-│   ├── non_transactions.json   # Daftar kalimat non-transaksi untuk model Intent
+│   ├── raw_examples.json       # Dataset latih utama (10.419 pola unik)
+│   ├── learned_examples.json   # Data tambahan dari Auto-Learn / koreksi CLI (676 kalimat)
+│   ├── test_cases/             # 10 file uji (30/70, 50/50, 70/30, serta v1–v7)
+│   ├── non_transactions.json   # Daftar kalimat non-transaksi untuk model Intent (55 entri)
 │   ├── categories.json         # Kamus kategori pemasukan & pengeluaran
-│   ├── keywords.json           # Kamus kata kunci, kata pengisi & kata umum
+│   ├── keywords.json           # Kamus kata kunci, kata pengisi, safe_common_words & protected_words
 │   └── slang_map.json          # Kamus normalisasi singkatan dan typo
 ├── models/
 │   ├── crf_quicklog.joblib     # Hasil model CRF terlatih (diabaikan Git)
 │   └── intent_quicklog.joblib  # Model Intent transaksi/non-transaksi (diabaikan Git)
+├── testing/
+│   └── .gitkeep                # Folder keluaran laporan HTML (isi .html diabaikan Git)
 ├── src/
-│   ├── features.py             # Ekstraksi fitur token dan konteks CRF
-│   ├── train.py                # Pelatihan dan laporan evaluasi model
+│   ├── features.py             # Ekstraksi fitur token, klausa & strip_leading_fillers
+│   ├── classifiers.py          # CategoryMLClassifier & Intent model (TF-IDF + LogReg)
+│   ├── train.py                # Pelatihan dengan progress bar, evaluasi & ekspor HTML
+│   ├── report_template.html    # Template laporan evaluasi HTML
 │   ├── llm_helper.py           # Integrasi koreksi Ollama dan Gemini API
 │   └── cli.py                  # Antarmuka CLI interaktif
 ├── .env.example                # Contoh konfigurasi environment
@@ -75,6 +81,7 @@ Salin `.env.example` menjadi `.env` dan sesuaikan penyedia AI yang ingin digunak
 LLM_PROVIDER=ollama
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_MODEL=qwen3:1.7b
+OLLAMA_THINK=false
 
 # Jika memakai Gemini API (ubah LLM_PROVIDER=gemini):
 GEMINI_API_KEY=isi_api_key_anda
@@ -111,13 +118,21 @@ Di dalam prompt `Catat >`:
 - Ketik kalimat transaksi bebas (contoh: `beli bakso 15rb dan es teh 5rb`).
 - Tekan `Alt+L` untuk toggle mode **Auto-Learn ON / Manual**.
 - Tekan `Alt+M` untuk mengganti model AI pada Auto-Learn (**Ollama `qwen3:1.7b`** ↔ **Gemini**).
+- Pada koreksi manual, label dipilih per kata lewat menu panah (prediksi CRF ditaruh paling atas; tekan Enter untuk menerima).
 - Ketik `kategori` untuk melihat atau menambah kategori dan kata kunci.
-- Ketik `latih` untuk melatih ulang model dengan progress bar dan melihat metrik evaluasi pada `data/test_cases/`.
+- Ketik `latih` untuk melatih ulang model dengan progress bar dan melihat evaluasi pada `data/test_cases/`.
+- Ketik `test` atau `uji` untuk mengevaluasi model tersimpan dan menghasilkan laporan HTML di `testing/`.
 - Tekan `Ctrl+C` (atau ketik `keluar`) untuk menutup aplikasi.
 
 ## Evaluasi Model
 
-Evaluasi menggunakan `50_inc_50_exp.json` (1.000 kalimat) dengan model yang dilatih pada 13.049 kalimat (`raw_examples.json` + `learned_examples.json`) menghasilkan:
+Hasil evaluasi terbaru dari laporan HTML di `testing/` (masing-masing `1.000` kalimat uji, menggunakan normalisasi `slang_map.json`, `strip_leading_fillers`, dan `CategoryMLClassifier`):
 
-- **Accuracy:** `0.988` | **Macro Avg F1:** `0.986` (`B-INC` `1.000`, `I-INC` `1.000`, `B-AMT` `1.000`, `B-EXP` `0.955`, `I-EXP` `0.972`)
-- **Cakupan kategori:** `1532/1548` (`0.990`)
+| File Uji | Accuracy | Macro F1 | Weighted F1 | `B-AMT` F1 | Terkategori Offline |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `dataset_ner_keuangan_v2.json` | `0.907` | `0.895` | `0.907` | `1.000` | `84.0%` (`1181/1406`) |
+| `dataset_ner_keuangan_v3.json` | `0.915` | `0.903` | `0.915` | `1.000` | `88.7%` (`1248/1407`) |
+| `dataset_ner_keuangan_v4.json` | `0.938` | `0.923` | `0.939` | `0.999` | `93.9%` (`1356/1444`) |
+| `dataset_ner_keuangan_v5.json` | `0.910` | `0.891` | `0.911` | `0.999` | `95.9%` (`1409/1470`) |
+| `dataset_ner_keuangan_v6.json` | `0.885` | `0.879` | `0.885` | `0.999` | `79.2%` (`1054/1330`) |
+| `dataset_ner_keuangan_v7.json` | `0.881` | `0.872` | `0.882` | `1.000` | `70.9%` (`934/1318`) |

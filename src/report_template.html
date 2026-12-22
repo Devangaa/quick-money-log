@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laporan Evaluasi Model</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef3ef;--sheet:#fbfdfb;--ink:#12261f;--mute:#5b7068;--line:#cfddd5;--good:#14795a;--mid:#a86b00;--bad:#b83a34}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1a17;--sheet:#15231f;--ink:#e4efe9;--mute:#93aba1;--line:#2b403a;--good:#4fcf9f;--mid:#e5ab45;--bad:#f07a72}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:32px 16px}
+main{max-width:920px;margin:auto;background:var(--sheet);border:1px solid var(--line);padding:clamp(20px,5vw,52px)}
+h1,h2,.big{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.15}
+h1{font-size:clamp(28px,5vw,42px);font-weight:800}
+h2{font-size:22px;margin:44px 0 4px}
+p.note{color:var(--mute);margin-bottom:14px}
+dl{display:flex;flex-wrap:wrap;gap:12px 36px;margin-top:20px;padding-top:16px;border-top:3px double var(--line)}
+dt{color:var(--mute);font-size:14px}dd{font-weight:700;overflow-wrap:anywhere}
+.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:32px;border-block:1px solid var(--ink)}
+.scores div{padding:16px 12px 16px 0}
+.big{font-size:44px;font-weight:800}
+.good{color:var(--good)}.mid{color:var(--mid)}.bad{color:var(--bad)}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mute);font-weight:600;font-size:14px;border-bottom-color:var(--ink)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td.barcell{width:30%;min-width:110px}
+.bar{height:9px;background:var(--line)}.bar i{display:block;height:100%;background:currentColor}
+tr.sum td{font-weight:700}
+input{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);padding:7px 10px;width:min(100%,300px);margin-bottom:12px}
+ul{list-style:none;padding:0;columns:3 210px;column-gap:28px}
+li{break-inside:avoid;border-bottom:1px dotted var(--line);padding:5px 0}
+footer{margin-top:40px;color:var(--mute);font-size:14px}
+@media print{body{background:none;padding:0}main{border:0;padding:0}input{display:none}tr{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Laporan evaluasi model</h1>
+  <dl id="meta"></dl>
+  <section class="scores" id="scores" aria-label="Ringkasan skor"></section>
+
+  <h2>Performa per label</h2>
+  <p class="note" id="insight"></p>
+  <div class="wrap"><table id="labels"></table></div>
+
+  <h2>Sebaran kategori</h2>
+  <p class="note" id="catNote"></p>
+  <div class="wrap"><table id="cats"></table></div>
+
+  <h2>Belum terkategori</h2>
+  <p class="note" id="uncNote"></p>
+  <input id="q" type="search" placeholder="Cari item" aria-label="Cari item belum terkategori">
+  <ul id="unc"></ul>
+
+  <footer>Warna skor: hijau 0,85 ke atas, kuning 0,70 sampai di bawah 0,85, merah di bawah 0,70.</footer>
+</main>
+
+<script type="application/json" id="data">__REPORT_DATA__</script>
+<script>
+// Contoh data, hanya dipakai jika placeholder belum diganti
+const sample = {
+  file:"dataset_ner_keuangan_v4.json", model:"crf_quicklog.joblib", tanggal:"22 Desember 2026", kalimat:1000,
+  report:Object.fromEntries([
+    ["O",.965,.734,.834,3299],["B-EXP",.616,.867,.721,739],["B-AMT",.997,1,.999,1454],["I-EXP",.645,.92,.758,951],
+    ["B-INC",.24,.2,.218,715],["I-INC",.682,.777,.726,1419],["macro avg",.691,.75,.709,8577],["weighted avg",.798,.774,.774,8577]
+  ].map(([k,p,r,f,s])=>[k,{precision:p,recall:r,"f1-score":f,support:s}]).concat([["accuracy",.774]])),
+  kategori:{"Lainnya":650,"Gaji & Tunjangan":129,"Usaha & Freelance":118,"Belanja Harian":110,"Transportasi":94,"Makanan & Minuman":81,"Tagihan & Kos":67,"Pemberian & Lainnya":65,"Pendidikan & Kerja":61,"Investasi & Hadiah":32,"Kesehatan & Perawatan":21,"Hiburan & Langganan":19},
+  belum_terkategori:["orderan cetak kalender","orderan x banner","handuk spa","kanvas lukis","masuk setoran sayur katering","semalem taksi"]
+};
+let d;
+try { d = JSON.parse(document.getElementById("data").textContent); } catch { d = sample; }
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num = x => x.toFixed(3);
+const pct = x => (x*100).toFixed(1) + "%";
+const tone = x => x >= .85 ? "good" : x >= .7 ? "mid" : "bad";
+const bar = (w,c="") => `<td class="barcell ${c}"><div class="bar"><i style="width:${w*100}%"></i></div></td>`;
+
+$("meta").innerHTML = [["File testing",d.file],["Model",d.model],["Data uji",d.kalimat+" kalimat"],["Tanggal",d.tanggal]]
+  .map(([k,v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
+
+const R = d.report;
+const rows = Object.entries(R).filter(([k]) => !["accuracy","macro avg","weighted avg","micro avg"].includes(k));
+const total = Object.values(d.kategori).reduce((a,b)=>a+b,0);
+const done = total - (d.kategori["Lainnya"] || 0);
+
+$("scores").innerHTML = [["Accuracy",R.accuracy],["Macro F1",R["macro avg"]?.["f1-score"]],["Weighted F1",R["weighted avg"]?.["f1-score"]],["Terkategori",total ? done/total : 0]]
+  .filter(([,v]) => v != null)
+  .map(([k,v]) => `<div>${k}<div class="big ${tone(v)}">${num(v)}</div></div>`).join("");
+
+const worst = [...rows].sort((a,b) => a[1]["f1-score"]-b[1]["f1-score"])[0];
+if (worst) $("insight").textContent = `Label terlemah: ${worst[0]} dengan F1 ${num(worst[1]["f1-score"])} (precision ${num(worst[1].precision)}, recall ${num(worst[1].recall)}).`;
+
+$("labels").innerHTML = "<tr><th>Label</th><th>Precision</th><th>Recall</th><th>F1-score</th><th></th><th>Support</th></tr>"
+  + rows.map(([k,v]) => `<tr><td><b>${esc(k)}</b></td><td>${num(v.precision)}</td><td>${num(v.recall)}</td><td class="${tone(v["f1-score"])}"><b>${num(v["f1-score"])}</b></td>${bar(v["f1-score"],tone(v["f1-score"]))}<td>${v.support}</td></tr>`).join("")
+  + ["macro avg","weighted avg"].filter(k => R[k]).map(k => `<tr class="sum"><td>${k}</td><td>${num(R[k].precision)}</td><td>${num(R[k].recall)}</td><td>${num(R[k]["f1-score"])}</td><td></td><td>${R[k].support}</td></tr>`).join("");
+
+$("catNote").textContent = `${done} dari ${total} item masuk kategori selain Lainnya.`;
+$("cats").innerHTML = "<tr><th>Kategori</th><th>Jumlah</th><th>Porsi</th><th></th></tr>"
+  + Object.entries(d.kategori).sort((a,b)=>b[1]-a[1])
+    .map(([k,n]) => `<tr><td>${esc(k)}</td><td>${n}</td><td>${pct(n/total||0)}</td>${bar(n/total||0, k==="Lainnya"?"mid":"good")}</tr>`).join("");
+
+function list(){
+  const q = $("q").value.toLowerCase();
+  const found = d.belum_terkategori.filter(x => x.toLowerCase().includes(q));
+  $("unc").innerHTML = found.map(x => `<li>${esc(x)}</li>`).join("") || "<li>Tidak ada item yang cocok.</li>";
+}
+$("uncNote").textContent = `${d.belum_terkategori.length} item unik.`;
+$("q").addEventListener("input", list);
+list();
+</script>
+</body>
+</html>

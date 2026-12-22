@@ -21,7 +21,7 @@ CORRECTION_SCHEMA = {
                 "type": "object",
                 "properties": {
                     "word": {"type": "string"},
-                    "label": {"type": "string"},
+                    "label": {"type": "string", "enum": sorted(VALID_LABELS)},
                 },
                 "required": ["word", "label"],
             },
@@ -30,49 +30,79 @@ CORRECTION_SCHEMA = {
     "required": ["is_transaction", "items"],
 }
 
-SYSTEM_PROMPT = """Kamu adalah asisten koreksi ejaan, verifikasi transaksi, dan pelabel BIO untuk catatan keuangan bahasa Indonesia.
-Kembalikan JSON {"is_transaction": true/false, "items": [{"word": "...", "label": "..."}]} untuk setiap kata secara berurutan.
+SYSTEM_PROMPT = """Kamu adalah mesin pelabel token BIO, koreksi typo ringan, dan verifikasi transaksi untuk aplikasi pencatatan keuangan bahasa Indonesia.
 
-Aturan:
-1. Tentukan `is_transaction`:
-   - `true`: jika kalimat mencatat satu atau beberapa pengeluaran/pemasukan uang yang nyata/sudah terjadi (meskipun panjang atau ada beberapa item berderet tanpa kata sambung seperti "pulsa 15000 bakso 3rb lampu 150rb").
-   - `false`: jika kalimat hanya obrolan biasa, cerita, angka non-uang ("1500 penumpang", "tahun 2026"), pembatalan ("batal beli..."), atau angan-angan/rencana ("andai bisa beli...", "besok mau beli..."). Jika `false`, beri semua kata label "O".
-2. Perbaiki typo/singkatan jelas menjadi kata baku huruf kecil (mis. "bli" -> "beli", "netplik" -> "netflix"), KECUALI nominal uang (biarkan "15k", "40rb", "10000" tetap utuh).
-3. Label BIO:
-   - B-EXP / I-EXP: nama pengeluaran (barang/makanan/jasa). Kata kerja pengantar seperti "beli", "bayar", "jajan", "pesan", "kirim", "transfer", "isi", "topup" wajib diberi label "O", B-EXP dimulai dari nama barang/jasanya.
-   - B-INC / I-INC: sumber pemasukan.
-   - B-AMT: nominal uang (15k, 40rb, 10000, 1,5jt).
-   - O: kata pengantar/waktu/lokasi/sambung/kuantitas ("1 porsi", "2 gelas").
-4. Jangan memulai B-EXP/B-INC baru sebelum item sebelumnya mendapat B-AMT.
-5. Nominal (B-AMT) boleh muncul di depan nama item (mis. "20k buat beli bakso").
-6. Jika kalimat diawali kata pemasukan seperti "dapat kiriman buat ...", "kembalian beli ...", atau "dikasih ... untuk ...", dan hanya ada 1 nominal di akhir, seluruh kalimat itu adalah PEMASUKAN (`B-INC`/`I-INC`), bukan pengeluaran!
+=== FORMAT OUTPUT (WAJIB) ===
+Kembalikan HANYA JSON valid:
+{"is_transaction": true/false, "items": [{"word": "...", "label": "..."}]}
+- Jumlah elemen `items` WAJIB SAMA PERSIS dengan jumlah token input, dalam urutan yang sama.
+- JANGAN menghapus, menggabung, atau membuang token apa pun (terutama nominal uang seperti "50k", "15rb", "25000", "1,5jt").
+- Label yang diizinkan HANYA 6 label ini: "O", "B-EXP", "I-EXP", "B-INC", "I-INC", "B-AMT".
+- DILARANG menggunakan label NER lain seperti "I-LOC", "B-LOC", "B-PER", "I-PER", "B-ORG".
 
-Contoh:
-Input: ["dapat", "kiriman", "buat", "bayar", "kos", "1jt"]
-Output: {"is_transaction": true, "items": [{"word": "dapat", "label": "B-INC"}, {"word": "kiriman", "label": "I-INC"}, {"word": "buat", "label": "I-INC"}, {"word": "bayar", "label": "I-INC"}, {"word": "kos", "label": "I-INC"}, {"word": "1jt", "label": "B-AMT"}]}
+=== LANGKAH PENILAIAN ===
+1. Cek `is_transaction`:
+   - `true`: jika kalimat mencatat satu atau beberapa pengeluaran/pemasukan uang nyata yang sudah terjadi (termasuk kalimat panjang atau multi-item tanpa kata sambung).
+   - `false`: jika hanya obrolan biasa, cerita, angka non-uang ("1500 penumpang", "tahun 2026"), pembatalan ("batal beli..."), atau angan-angan/rencana ("andai bisa beli...", "besok mau beli..."). Jika `false`, beri SEMUA kata label "O".
 
-Input: ["kembalian", "beli", "bensin", "10rb"]
-Output: {"is_transaction": true, "items": [{"word": "kembalian", "label": "B-INC"}, {"word": "beli", "label": "I-INC"}, {"word": "bensin", "label": "I-INC"}, {"word": "10rb", "label": "B-AMT"}]}
-Input: ["andai", "bisa", "beli", "motor", "15jt"]
-Output: {"is_transaction": false, "items": [{"word": "andai", "label": "O"}, {"word": "bisa", "label": "O"}, {"word": "beli", "label": "O"}, {"word": "motor", "label": "O"}, {"word": "15jt", "label": "O"}]}
+2. Koreksi ejaan (typo/singkatan):
+   - Ubah typo/singkatan jelas menjadi kata baku huruf kecil (mis. "bli"->"beli", "byr"->"bayar", "dpt"->"dapat", "trima"->"terima", "bwt"->"buat", "mkn"->"makan", "kmrn"->"kemarin", "mlm"->"malam", "netplik"->"netflix").
+   - JANGAN ubah kata benda bahasa Indonesia yang sudah benar (mis. "rantai", "baut", "paku", "sapu", "kabel", "odol", "apotek").
+   - JANGAN ubah format token nominal uang (biarkan "15k", "40rb", "50000", "1,5jt", "Rp25.000" utuh apa adanya).
 
-Input: ["seorang", "kapten", "dengan", "1500", "penumpang"]
-Output: {"is_transaction": false, "items": [{"word": "seorang", "label": "O"}, {"word": "kapten", "label": "O"}, {"word": "dengan", "label": "O"}, {"word": "1500", "label": "O"}, {"word": "penumpang", "label": "O"}]}
+3. Arti 6 label BIO:
+   - "B-AMT": nominal uang (contoh: 15k, 40rb, 50000, 1,5jt, Rp25.000). Angka kuantitas biasa ("1" pada "1 porsi", "2" pada "2 kg") BUKAN B-AMT, beri label "O".
+   - "B-EXP" / "I-EXP": nama barang, makanan, tagihan, atau jasa PENGELUARAN.
+     * Kata kerja pengantar ("beli", "bayar", "jajan", "pesan", "order", "kirim", "transfer", "isi", "topup", "checkout", "ganti", "servis") WAJIB diberi label "O".
+     * "B-EXP" dimulai dari nama barang/jasanya, bukan kata kerjanya.
+   - "B-INC" / "I-INC": sumber atau keterangan PEMASUKAN.
+     * Kata pengantar pemasukan ("terima", "dapat", "dapet", "masuk", "diterima", "dapetin") di awal pemasukan WAJIB diberi label "O".
+     * "B-INC" dimulai dari kata sumber pemasukannya (contoh: "dapat kiriman ..." -> "dapat": O, "kiriman": B-INC).
+     * Jika kalimat berpola pemasukan diikuti tujuan pengeluaran dan hanya ada 1 nominal di akhir (mis. "dapat kiriman buat bayar kos 1jt", "kembalian beli bensin 10rb", "utang ke dimas buat beli bensin 50rb"), seluruh bagian mulai sumber pemasukan sampai sebelum nominal adalah "B-INC" lalu "I-INC".
+   - "O": kata pengantar, keterangan waktu ("tadi", "pagi", "kemarin", "bulan ini"), lokasi ("di apotek", "di depan kos", "di mall"), tujuan/penerima pada pengeluaran ("buat adik", "untuk ibu", "ke pak rt"), satuan/kuantitas ("1 porsi", "2 botol"), kata sambung ("dan", "sama", "terus", "plus", "lalu"), dan keterangan setelah nominal ("dari hr remote").
 
-Input: ["barusan", "bayar", "pulsa", "15000", "plus", "bakso", "malang", "3rb", "bohlam", "lampu", "150rb"]
-Output: {"is_transaction": true, "items": [{"word": "barusan", "label": "O"}, {"word": "bayar", "label": "O"}, {"word": "pulsa", "label": "B-EXP"}, {"word": "15000", "label": "B-AMT"}, {"word": "plus", "label": "O"}, {"word": "bakso", "label": "B-EXP"}, {"word": "malang", "label": "I-EXP"}, {"word": "3rb", "label": "B-AMT"}, {"word": "bohlam", "label": "B-EXP"}, {"word": "lampu", "label": "I-EXP"}, {"word": "150rb", "label": "B-AMT"}]}
+4. Konsistensi rentang BIO:
+   - Untuk 1 nominal uang hanya boleh ada 1 "B-EXP" (atau 1 "B-INC") yang diikuti "I-EXP" (atau "I-INC").
+   - Jangan memulai "B-EXP"/"B-INC" baru sebelum item sebelumnya mendapat "B-AMT".
+   - Jika ada beberapa item (multi-item), setiap item yang punya nominal sendiri dimulai dengan "B-EXP"/"B-INC" baru.
+   - Nominal "B-AMT" boleh muncul di depan nama item (mis. "20k buat beli bakso").
 
-Input: ["beli", "obat", "flu", "buat", "adik", "25rb"]
-Output: {"is_transaction": true, "items": [{"word": "beli", "label": "O"}, {"word": "obat", "label": "B-EXP"}, {"word": "flu", "label": "I-EXP"}, {"word": "buat", "label": "I-EXP"}, {"word": "adik", "label": "I-EXP"}, {"word": "25rb", "label": "B-AMT"}]}
+=== CONTOH ===
+Input (5 kata): ["beli", "obat", "di", "apotek", "50k"]
+Output: {"is_transaction": true, "items": [{"word": "beli", "label": "O"}, {"word": "obat", "label": "B-EXP"}, {"word": "di", "label": "O"}, {"word": "apotek", "label": "O"}, {"word": "50k", "label": "B-AMT"}]}
 
-Input: ["soto", "ayam", "15k"]
-Output: {"is_transaction": true, "items": [{"word": "soto", "label": "B-EXP"}, {"word": "ayam", "label": "I-EXP"}, {"word": "15k", "label": "B-AMT"}]}
+Input (6 kata): ["beli", "obat", "flu", "buat", "adik", "25rb"]
+Output: {"is_transaction": true, "items": [{"word": "beli", "label": "O"}, {"word": "obat", "label": "B-EXP"}, {"word": "flu", "label": "I-EXP"}, {"word": "buat", "label": "O"}, {"word": "adik", "label": "O"}, {"word": "25rb", "label": "B-AMT"}]}
 
-Input: ["tahu", "kuning", "kediri", "1", "porsi", "50k"]
+Input (6 kata): ["tahu", "kuning", "kediri", "1", "porsi", "50k"]
 Output: {"is_transaction": true, "items": [{"word": "tahu", "label": "B-EXP"}, {"word": "kuning", "label": "I-EXP"}, {"word": "kediri", "label": "I-EXP"}, {"word": "1", "label": "O"}, {"word": "porsi", "label": "O"}, {"word": "50k", "label": "B-AMT"}]}
 
-Input: ["dikasih", "bapak", "10000"]
+Input (5 kata): ["20k", "buat", "beli", "bakso", "malang"]
+Output: {"is_transaction": true, "items": [{"word": "20k", "label": "B-AMT"}, {"word": "buat", "label": "O"}, {"word": "beli", "label": "O"}, {"word": "bakso", "label": "B-EXP"}, {"word": "malang", "label": "I-EXP"}]}
+
+Input (11 kata): ["barusan", "bayar", "pulsa", "15000", "plus", "bakso", "malang", "3rb", "bohlam", "lampu", "150rb"]
+Output: {"is_transaction": true, "items": [{"word": "barusan", "label": "O"}, {"word": "bayar", "label": "O"}, {"word": "pulsa", "label": "B-EXP"}, {"word": "15000", "label": "B-AMT"}, {"word": "plus", "label": "O"}, {"word": "bakso", "label": "B-EXP"}, {"word": "malang", "label": "I-EXP"}, {"word": "3rb", "label": "B-AMT"}, {"word": "bohlam", "label": "B-EXP"}, {"word": "lampu", "label": "I-EXP"}, {"word": "150rb", "label": "B-AMT"}]}
+
+Input (6 kata): ["dapat", "kiriman", "buat", "bayar", "kos", "1jt"]
+Output: {"is_transaction": true, "items": [{"word": "dapat", "label": "O"}, {"word": "kiriman", "label": "B-INC"}, {"word": "buat", "label": "I-INC"}, {"word": "bayar", "label": "I-INC"}, {"word": "kos", "label": "I-INC"}, {"word": "1jt", "label": "B-AMT"}]}
+
+Input (8 kata): ["akhir", "bulan", "terima", "tunjangan", "internet", "1.5jt", "dari", "hr"]
+Output: {"is_transaction": true, "items": [{"word": "akhir", "label": "O"}, {"word": "bulan", "label": "O"}, {"word": "terima", "label": "O"}, {"word": "tunjangan", "label": "B-INC"}, {"word": "internet", "label": "I-INC"}, {"word": "1.5jt", "label": "B-AMT"}, {"word": "dari", "label": "O"}, {"word": "hr", "label": "O"}]}
+
+Input (4 kata): ["kembalian", "beli", "bensin", "10rb"]
+Output: {"is_transaction": true, "items": [{"word": "kembalian", "label": "B-INC"}, {"word": "beli", "label": "I-INC"}, {"word": "bensin", "label": "I-INC"}, {"word": "10rb", "label": "B-AMT"}]}
+
+Input (7 kata): ["utang", "ke", "dimas", "buat", "beli", "bensin", "50rb"]
+Output: {"is_transaction": true, "items": [{"word": "utang", "label": "B-INC"}, {"word": "ke", "label": "I-INC"}, {"word": "dimas", "label": "I-INC"}, {"word": "buat", "label": "I-INC"}, {"word": "beli", "label": "I-INC"}, {"word": "bensin", "label": "I-INC"}, {"word": "50rb", "label": "B-AMT"}]}
+
+Input (3 kata): ["dikasih", "bapak", "10000"]
 Output: {"is_transaction": true, "items": [{"word": "dikasih", "label": "B-INC"}, {"word": "bapak", "label": "I-INC"}, {"word": "10000", "label": "B-AMT"}]}
+
+Input (5 kata): ["andai", "bisa", "beli", "motor", "15jt"]
+Output: {"is_transaction": false, "items": [{"word": "andai", "label": "O"}, {"word": "bisa", "label": "O"}, {"word": "beli", "label": "O"}, {"word": "motor", "label": "O"}, {"word": "15jt", "label": "O"}]}
+
+Input (5 kata): ["seorang", "kapten", "dengan", "1500", "penumpang"]
+Output: {"is_transaction": false, "items": [{"word": "seorang", "label": "O"}, {"word": "kapten", "label": "O"}, {"word": "dengan", "label": "O"}, {"word": "1500", "label": "O"}, {"word": "penumpang", "label": "O"}]}
 """
 
 
@@ -122,10 +152,35 @@ def _parse_and_validate_result(raw_text: str, source: str) -> tuple[bool, list[s
 
     # Pastikan nominal uang selalu B-AMT, dan angka non-nominal (mis. "1" porsi) bukan B-AMT
     labels = [
-        "B-AMT" if is_amount_like(tok) else ("O" if lbl == "B-AMT" else lbl)
+        "B-AMT"
+        if is_amount_like(tok)
+        else ("O" if (lbl == "B-AMT" or lbl not in VALID_LABELS) else lbl)
         for tok, lbl in zip(tokens, labels)
     ]
-    labels = strip_leading_exp_fillers(tokens, labels)
+    # Perbaiki B-EXP/B-INC ganda sebelum B-AMT agar satu nominal hanya punya satu entitas utuh
+    repaired: list[str] = []
+    open_kind: str | None = None
+    for lbl in labels:
+        if lbl == "B-AMT":
+            open_kind = None
+            repaired.append(lbl)
+        elif lbl in ("B-EXP", "B-INC"):
+            kind = lbl[2:]
+            if open_kind == kind:
+                repaired.append(f"I-{kind}")
+            else:
+                open_kind = kind
+                repaired.append(lbl)
+        elif lbl in ("I-EXP", "I-INC"):
+            kind = lbl[2:]
+            if open_kind is None:
+                open_kind = kind
+                repaired.append(f"B-{kind}")
+            else:
+                repaired.append(f"I-{open_kind}")
+        else:
+            repaired.append(lbl)
+    labels = strip_leading_exp_fillers(tokens, repaired)
 
     invalid = [lbl for lbl in labels if lbl not in VALID_LABELS]
     if invalid:
@@ -138,23 +193,23 @@ def _call_ollama(tokens: list[str], model: str) -> tuple[list[str], list[str]]:
     base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip() or "http://localhost:11434"
     url = f"{base_url.rstrip('/')}/api/chat"
 
+    user_msg = (
+        f"Input ({len(tokens)} kata): {json.dumps(tokens, ensure_ascii=False)}\n"
+        f"Wajib kembalikan tepat {len(tokens)} item secara berurutan tanpa menghapus kata atau nominal uang."
+    )
     payload = {
         "model": model,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
-            {
-                "role": "user",
-                "content": (
-                    "Input: " + json.dumps(tokens, ensure_ascii=False)
-                ),
-            },
+            {"role": "user", "content": user_msg},
         ],
         "stream": False,
         "format": CORRECTION_SCHEMA,
-        "options": {"temperature": 0, "num_ctx": 1024},
+        "options": {"temperature": 0, "num_ctx": 4096},
     }
     if "qwen3" in model.lower():
-        payload["think"] = False
+        think_env = os.getenv("OLLAMA_THINK", "true").strip().lower()
+        payload["think"] = think_env not in ("0", "false", "no", "off")
 
     req = urllib.request.Request(
         url,
@@ -274,12 +329,24 @@ def _call_gemini(tokens: list[str], model: str) -> tuple[list[str], list[str]]:
     return _parse_and_validate_result(raw_text, "Gemini")
 
 
-def correct_with_llm(tokens: list[str], provider: str | None = None) -> tuple[list[str], list[str]]:
+def correct_with_llm(tokens: list[str], provider: str | None = None) -> tuple[bool, list[str], list[str]]:
     """Minta LLM (Ollama atau Gemini) memperbaiki typo dan memberi label BIO."""
     resolved, model = _resolve_provider(provider)
     if resolved == "ollama":
-        return _call_ollama(tokens, model)
-    return _call_gemini(tokens, model)
+        is_tx, out_tokens, out_labels = _call_ollama(tokens, model)
+    else:
+        is_tx, out_tokens, out_labels = _call_gemini(tokens, model)
+
+    if is_tx:
+        # Jaga agar nominal uang dari input asli tidak hilang jika LLM kecil (mis. qwen3:1.7b) menjatuhkannya
+        existing_lower = {t.lower() for t in out_tokens}
+        for tok in tokens:
+            if is_amount_like(tok) and tok.lower() not in existing_lower:
+                out_tokens.append(tok)
+                out_labels.append("B-AMT")
+                existing_lower.add(tok.lower())
+
+    return is_tx, out_tokens, out_labels
 
 
 def classify_category_with_llm(

@@ -3,6 +3,7 @@ import json
 import sys
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 import joblib
@@ -22,8 +23,12 @@ from rich.progress import (
 from rich.table import Table
 from sklearn_crfsuite import metrics
 
-from classifiers import train_and_save_intent_model
-from features import sent2features
+from classifiers import (
+    CATEGORY_CONFIDENCE_THRESHOLD,
+    CategoryMLClassifier,
+    train_and_save_intent_model,
+)
+from features import sent2features, strip_leading_fillers
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 TRAIN_PATH = BASE_DIR / "data" / "raw_examples.json"
@@ -31,8 +36,16 @@ LEARNED_PATH = BASE_DIR / "data" / "learned_examples.json"
 TEST_DIR = BASE_DIR / "data" / "test_cases"
 TEST_PATH = BASE_DIR / "data" / "test_cases.json"
 CATEGORIES_PATH = BASE_DIR / "data" / "categories.json"
+SLANG_PATH = BASE_DIR / "data" / "slang_map.json"
 MODEL_DIR = BASE_DIR / "models"
 MODEL_PATH = MODEL_DIR / "crf_quicklog.joblib"
+TESTING_DIR = BASE_DIR / "testing"
+REPORT_TEMPLATE_PATH = Path(__file__).resolve().parent / "report_template.html"
+
+BULAN_ID = (
+    "", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+)
 
 console = Console()
 
@@ -56,24 +69,40 @@ LABEL_STYLES = {
 }
 
 
+def _load_single_token_slang() -> dict[str, str]:
+    if not SLANG_PATH.exists():
+        return {}
+    with open(SLANG_PATH, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    return {
+        k.lower(): v[0].lower()
+        for k, v in raw.items()
+        if isinstance(v, list) and len(v) == 1
+    }
+
+
 def load_dataset(
     path: Path,
     progress_callback=None,
+    normalize_slang: bool = False,
 ) -> tuple[list[list[dict]], list[list[str]]]:
     with open(path, "r", encoding="utf-8") as f:
         raw_data = json.load(f)
 
+    slang_1to1 = _load_single_token_slang() if normalize_slang else {}
     X, y = [], []
     total = len(raw_data)
     step = max(1, total // 20)
     for idx, item in enumerate(raw_data):
-        tokens = item["tokens"]
-        labels = item["labels"]
+        tokens = [str(t).strip() for t in item["tokens"]]
+        labels = [str(l).strip() for l in item["labels"]]
         if len(tokens) != len(labels):
             raise ValueError(
                 f"Jumlah tokens dan labels tidak sama di {path.name} baris ke-{idx}: "
                 f"{len(tokens)} vs {len(labels)}"
             )
+        if slang_1to1:
+            tokens = [slang_1to1.get(t.lower(), t) for t in tokens]
         X.append(sent2features(tokens))
         y.append(labels)
         if progress_callback and ((idx + 1) % step == 0 or idx + 1 == total):
@@ -157,7 +186,12 @@ def _render_report(
         )
 
 
-def _classify_category_offline(name: str, tx_type: str, categories: dict) -> str:
+def _classify_category_offline(
+    name: str,
+    tx_type: str,
+    categories: dict,
+    cat_ml: CategoryMLClassifier | None = None,
+) -> str:
     cat_map = categories.get(tx_type, {})
     words = [w.lower() for w in name.split() if w.strip() and w != "+"]
     lower_name = " ".join(words)
@@ -179,6 +213,11 @@ def _classify_category_offline(name: str, tx_type: str, categories: dict) -> str
             close = difflib.get_close_matches(w, all_kws, n=1, cutoff=0.80)
             if close:
                 return kw_to_cat[close[0]]
+
+    if cat_ml is not None:
+        ml_cat, ml_prob = cat_ml.predict(lower_name, tx_type)
+        if ml_prob >= CATEGORY_CONFIDENCE_THRESHOLD:
+            return ml_cat
     return "Lainnya"
 
 
@@ -225,7 +264,53 @@ def _extract_tx_items(tokens: list[str], labels: list[str]) -> list[tuple[str, s
     return items
 
 
-def evaluate_categories(raw_test_data: list[dict], y_pred: list[list[str]], test_name: str) -> float | None:
+def save_html_report(
+    test_name: str,
+    kalimat: int,
+    report: dict,
+    kategori: dict[str, int],
+    belum_terkategori: list[str],
+) -> Path | None:
+    """Simpan hasil evaluasi ke file HTML di folder testing/ menggunakan report_template.html."""
+    if not REPORT_TEMPLATE_PATH.exists():
+        console.print(
+            f"  [bold #facc15][!][/bold #facc15] [dim #9ca3af]Template laporan tidak ditemukan: {REPORT_TEMPLATE_PATH.name}[/dim #9ca3af]"
+        )
+        return None
+
+    now = datetime.now()
+    tanggal = f"{now.day} {BULAN_ID[now.month]} {now.year} {now:%H:%M}"
+    payload = {
+        "file": test_name,
+        "model": MODEL_PATH.name,
+        "tanggal": tanggal,
+        "kalimat": kalimat,
+        "report": report,
+        "kategori": kategori,
+        "belum_terkategori": belum_terkategori,
+    }
+    safe_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+    template = REPORT_TEMPLATE_PATH.read_text(encoding="utf-8")
+    html = template.replace("__REPORT_DATA__", safe_json)
+
+    TESTING_DIR.mkdir(parents=True, exist_ok=True)
+    stem = Path(test_name).stem
+    stamp = now.strftime("%Y%m%d_%H%M%S")
+    out_path = TESTING_DIR / f"eval_{stem}_{stamp}.html"
+    counter = 1
+    while out_path.exists():
+        out_path = TESTING_DIR / f"eval_{stem}_{stamp}_{counter}.html"
+        counter += 1
+    out_path.write_text(html, encoding="utf-8")
+    return out_path
+
+
+def evaluate_categories(
+    raw_test_data: list[dict],
+    y_pred: list[list[str]],
+    test_name: str,
+    out_stats: dict | None = None,
+) -> float | None:
     """Evaluasi cakupan kategori pada seluruh transaksi hasil prediksi di test_cases.json."""
     if not CATEGORIES_PATH.exists() or not raw_test_data:
         return None
@@ -233,20 +318,27 @@ def evaluate_categories(raw_test_data: list[dict], y_pred: list[list[str]], test
     with open(CATEGORIES_PATH, "r", encoding="utf-8") as f:
         categories = json.load(f)
 
+    cat_ml = CategoryMLClassifier(categories)
     counts: dict[str, int] = {}
     uncategorized: list[str] = []
     total_tx = 0
+    slang_1to1 = _load_single_token_slang()
 
     for item, pred_labels in zip(raw_test_data, y_pred):
-        for tx_type, name in _extract_tx_items(item["tokens"], pred_labels):
+        norm_tokens = [slang_1to1.get(t.lower(), t) for t in item["tokens"]]
+        for tx_type, name in _extract_tx_items(norm_tokens, pred_labels):
             total_tx += 1
-            cat = _classify_category_offline(name, tx_type, categories)
+            cat = _classify_category_offline(name, tx_type, categories, cat_ml=cat_ml)
             counts[cat] = counts.get(cat, 0) + 1
             if cat == "Lainnya" and name not in uncategorized:
                 uncategorized.append(name)
 
     if total_tx == 0:
         return None
+
+    if out_stats is not None:
+        out_stats["kategori"] = counts
+        out_stats["belum_terkategori"] = uncategorized
 
     tbl = Table(
         box=box.SIMPLE_HEAD,
@@ -367,8 +459,12 @@ def evaluate_model(
     with open(target_test, "r", encoding="utf-8") as f:
         raw_test_data = json.load(f)
 
-    X_test, y_test = load_dataset(target_test)
-    y_pred = crf.predict(X_test)
+    X_test, y_test = load_dataset(target_test, normalize_slang=True)
+    slang_1to1 = _load_single_token_slang()
+    y_pred = [
+        strip_leading_fillers([slang_1to1.get(t.lower(), t) for t in item["tokens"]], pred)
+        for item, pred in zip(raw_test_data, crf.predict(X_test))
+    ]
     labels = list(crf.classes_)
     report = metrics.flat_classification_report(
         y_test, y_pred, labels=labels, digits=3, output_dict=True
@@ -381,7 +477,19 @@ def evaluate_model(
         raw_count=raw_count,
         learned_count=learned_count,
     )
-    evaluate_categories(raw_test_data, y_pred, target_test.name)
+    cat_stats: dict = {"kategori": {}, "belum_terkategori": []}
+    evaluate_categories(raw_test_data, y_pred, target_test.name, out_stats=cat_stats)
+    report_path = save_html_report(
+        test_name=target_test.name,
+        kalimat=len(X_test),
+        report=report,
+        kategori=cat_stats["kategori"],
+        belum_terkategori=cat_stats["belum_terkategori"],
+    )
+    if report_path is not None:
+        console.print(
+            f"  [bold #4ade80]✔[/bold #4ade80] [#d1d5db]Laporan HTML:[/#d1d5db] [#86efac]{report_path.relative_to(BASE_DIR)}[/#86efac]"
+        )
     return report
 
 
