@@ -45,6 +45,8 @@ from llm_helper import (
     classify_category_with_llm,
     correct_with_llm,
     get_active_llm_label,
+    get_available_llm_choices,
+    match_category_by_keyword_detail,
 )
 from train import BASE_DIR, LEARNED_PATH, MODEL_PATH, TRAIN_PATH, evaluate_model, train_and_save
 
@@ -157,42 +159,58 @@ def _ensure_category_ml() -> CategoryMLClassifier:
     return CATEGORY_ML
 
 
-def classify_item_category(name: str, tx_type: str, use_llm_fallback: bool = True) -> str:
+def _learnable_phrase(words: list[str]) -> str | None:
+    """Frasa item utuh yang aman disimpan sebagai keyword, atau None kalau tidak layak."""
+    phrase = re.split(r"\s+(?:untuk|utk|buat|bwt|bt)\s+", " ".join(words), maxsplit=1)[0]
+    parts = phrase.split()
+    generic = (
+        INCOME_HINTS | EXPENSE_HINTS | FILLER_VERBS
+        | CONJUNCTIONS | UNIT_WORDS | SAFE_COMMON_WORDS
+    )
+    if not parts or len(parts) > 4 or "+" in words:
+        return None  # kalimat terlalu panjang atau gabungan beberapa item
+    if len(parts) == 1 and (len(phrase) < 3 or phrase in generic):
+        return None
+    return phrase
+
+
+def classify_item_category(
+    name: str,
+    tx_type: str,
+    use_llm_fallback: bool = True,
+    sentence: str | None = None,
+) -> str:
     """Tentukan kategori dari kata kunci, TF-IDF+LogReg offline (>=90%), lalu fallback ke Gemini."""
     cat_map = CATEGORIES.get(tx_type, {})
-    words = [w.lower() for w in name.split() if w.strip() and w != "+"]
-    lower_name = " ".join(words)
-    word_set = set(words)
+    words = [w.lower() for w in name.split() if w.strip()]
+    item_words = [w for w in words if w != "+"]
+    lower_name = " ".join(item_words)
 
-    # 1. Pencocokan langsung di categories.json
-    for cat_name, keywords in cat_map.items():
-        for kw in keywords:
-            kw_l = kw.lower()
-            if (" " in kw_l and kw_l in lower_name) or kw_l in word_set:
-                return cat_name
+    # 1. Pencocokan keyword: hanya short-circuit jika sama persis atau frasa spesifik (>= 2 kata)
+    matched, exact, matched_kw = match_category_by_keyword_detail(lower_name, tx_type, CATEGORIES)
+    if matched and (exact or (matched_kw is not None and len(matched_kw.split()) >= 2)):
+        return matched
 
-    # 2. Prediksi offline TF-IDF + LogisticRegression (hanya jika keyakinan >= 90%)
-    ml_cat, ml_prob = _ensure_category_ml().predict(lower_name, tx_type)
+    # 2. Prediksi offline Ensemble (TF-IDF + ONNX)
+    ml_cat, ml_prob = _ensure_category_ml().predict(lower_name, tx_type, sentence=sentence or "")
     if ml_cat in cat_map and ml_prob >= CATEGORY_CONFIDENCE_THRESHOLD:
         return ml_cat
 
-    # 3. Fallback ke Gemini & simpan kata kunci spesifik saja
+    # 3. Fallback ke Gemini (dengan kalimat asli) & simpan frasa item utuh
     available = list(cat_map.keys())
     if use_llm_fallback and available:
-        picked = classify_category_with_llm(name, tx_type, available, provider="gemini")
+        picked = classify_category_with_llm(
+            lower_name, tx_type, available, provider="gemini", sentence=sentence
+        )
         if picked in cat_map:
-            generic_words = (
-                INCOME_HINTS | EXPENSE_HINTS | FILLER_VERBS
-                | CONJUNCTIONS | UNIT_WORDS | SAFE_COMMON_WORDS
-            )
-            new_kw = next((w for w in words if len(w) >= 3 and w not in generic_words), None)
+            new_kw = _learnable_phrase(words)
             if new_kw and new_kw not in cat_map[picked]:
                 cat_map[picked].append(new_kw)
                 save_categories(CATEGORIES)
                 _ensure_category_ml().build(CATEGORIES)
             return picked
 
-    return "Lainnya"
+    return matched or "Lainnya"
 
 
 def _build_vocab() -> tuple[Counter, dict[str, Counter]]:
@@ -400,7 +418,9 @@ def group_entities(tokens: list[str], labels: list[str], with_category: bool = F
                 "amount": amount,
             }
             if with_category:
-                tx["category"] = classify_item_category(name, current_type)
+                tx["category"] = classify_item_category(
+                    name, current_type, sentence=" ".join(tokens)
+                )
             transactions.append(tx)
         current_type = None
         current_name_parts = []
@@ -468,16 +488,15 @@ def find_similar_example(tokens: list[str], threshold: float = 0.80) -> str | No
 
 
 def _dump_examples_json(path: Path, data: list[dict]):
-    """Simpan daftar contoh dengan array tokens & labels satu baris (seperti raw_examples.json)."""
+    """Simpan daftar contoh dengan array satu baris (mempertahankan semua field seperti categories)."""
     lines = ["["]
     for idx, item in enumerate(data):
-        toks = json.dumps(item["tokens"], ensure_ascii=False)
-        lbls = json.dumps(item["labels"], ensure_ascii=False)
+        body = ",\n".join(
+            f'    {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}'
+            for k, v in item.items()
+        )
         comma = "," if idx < len(data) - 1 else ""
-        lines.append("  {")
-        lines.append(f'    "tokens": {toks},')
-        lines.append(f'    "labels": {lbls}')
-        lines.append(f"  }}{comma}")
+        lines.append("  {\n" + body + "\n  }" + comma)
     lines.append("]")
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
@@ -500,6 +519,7 @@ def save_learned_example(tokens: list[str], labels: list[str]) -> str:
                 return "duplicate"
             item["tokens"] = tokens
             item["labels"] = labels
+            item.pop("categories", None)
             status = "updated"
             break
     else:
@@ -545,8 +565,7 @@ def render_header(notice: str | None = None, auto_learn: bool = True, auto_provi
         console.print()
 
     if auto_learn:
-        active_label = "Ollama" if auto_provider == "ollama" else "Gemini"
-        mode_badge = f"Auto-Learn ON ({active_label})"
+        mode_badge = f"Auto-Learn ON ({get_active_llm_label(auto_provider)})"
     else:
         mode_badge = "Manual"
     title = Text()
@@ -919,7 +938,12 @@ def auto_learn_step(
         return crf, intent_model
 
     llm_label = get_active_llm_label(llm_provider)
-    llm_short = "Ollama" if llm_provider == "ollama" else "Gemini"
+    if llm_provider.startswith("ollama"):
+        llm_short = "Ollama"
+    elif llm_provider.startswith("openrouter"):
+        llm_short = "OpenRouter"
+    else:
+        llm_short = "Gemini"
     if unknown_tokens:
         reason = f"Kata baru terdeteksi ({', '.join(unknown_tokens)})"
     else:
@@ -1112,7 +1136,13 @@ def main():
             )
             continue
         if text == "__TOGGLE_MODEL__":
-            auto_provider = "gemini" if auto_provider == "ollama" else "ollama"
+            cycle = [spec for spec, _ in get_available_llm_choices()]
+            if cycle:
+                try:
+                    nxt_idx = (cycle.index(auto_provider) + 1) % len(cycle)
+                except ValueError:
+                    nxt_idx = 0
+                auto_provider = cycle[nxt_idx]
             render_header(
                 notice=f"✔ Model Auto-Learn: {get_active_llm_label(auto_provider)}",
                 auto_learn=auto_learn,

@@ -9,7 +9,7 @@ Sistem ekstraksi entitas transaksi keuangan berbahasa Indonesia dari kalimat beb
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-ML-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)
 ![Rich](https://img.shields.io/badge/Rich-Terminal_UI-16a34a?style=for-the-badge)
 ![Questionary](https://img.shields.io/badge/Questionary-CLI_Menu-15803d?style=for-the-badge)
-![Ollama](https://img.shields.io/badge/Ollama-qwen3%3A1.7b-111827?style=for-the-badge&logo=ollama&logoColor=white)
+![multilingual-e5-small](https://img.shields.io/badge/multilingual--e5--small-ONNX_int8-0f766e?style=for-the-badge)
 ![Gemini API](https://img.shields.io/badge/Gemini_API-Flash_Lite-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)
 
 ## Cara Kerja
@@ -19,7 +19,7 @@ Sistem ekstraksi entitas transaksi keuangan berbahasa Indonesia dari kalimat beb
 2. **Ekstraksi Fitur & Pelabelan CRF** (`src/features.py`, `src/train.py`)
    Setiap token diekstrak fiturnya (bentuk kata, akhiran, pola nominal rupiah, kamus kata kunci pemasukan/pengeluaran/kata pengisi, konteks `±3` kata, serta fitur klausa seperti jarak ke nominal, `clause.has_dari`, `word.after_loc_prep`, `word.is_time_phrase`, dan `is_inc_lead`). Model `sklearn-crfsuite` memprediksi urutan label BIO, lalu `strip_leading_fillers` menggeser kata pengantar (`beli`, `bayar`, `terima`, `dapat`, `masuk`, dll.) ke `O`.
 3. **Deteksi Non-Transaksi & Klasifikasi Kategori** (`src/classifiers.py`, `data/categories.json`)
-   Model Intent (`intent_quicklog.joblib`, `TF-IDF + LogisticRegression`) menyaring obrolan biasa/rencana/pembatalan sebelum masuk ke CRF. Kategori item ditentukan secara berlapis: pencocokan kata kunci `categories.json`, `CategoryMLClassifier` offline (ambang `0.90`), dan fallback ke Gemini saat dipakai di CLI.
+   Model Intent (`intent_quicklog.joblib`, `TF-IDF + LogisticRegression`) menyaring obrolan biasa/rencana/pembatalan sebelum masuk ke CRF. Kategori item ditentukan secara berlapis: pencocokan kata kunci `categories.json`, `CategoryMLClassifier` offline berbasis **`multilingual-e5-small` fine-tune (`ONNX int8`)** di `models/category_onnx/`, dan fallback ke Gemini saat dipakai di CLI.
 4. **Koreksi, Auto-Learn & Laporan HTML** (`src/llm_helper.py`, `src/report_template.html`)
    Saat Auto-Learn aktif (atau lewat menu manual per kata), prediksi yang ragu (`< 90%`) atau memuat kata baru diteruskan ke Ollama/Gemini dengan skema JSON berbatas `enum`, perbaikan BIO otomatis, dan penjagaan token nominal agar tidak hilang. Evaluasi (`quicklog test` / `quicklog train` / perintah `test` di CLI) otomatis menyimpan laporan HTML ke folder `testing/`.
 
@@ -34,27 +34,43 @@ Sistem ekstraksi entitas transaksi keuangan berbahasa Indonesia dari kalimat beb
 | `B-AMT` | Nominal uang (`15rb`, `20k`, `50000`, `1,5jt`) |
 | `O` | Kata pengantar, waktu, lokasi, atau kata hubung |
 
+## Evaluasi Model (`v11` – `v14`)
+
+Hasil evaluasi offline pada 4 dataset uji terbaru (masing-masing 1.000 kalimat, model CRF + `multilingual-e5-small` ONNX int8):
+
+| Dataset | CRF Accuracy | `B-EXP` F1 | `B-INC` F1 | Kategori (Total) | Akurasi Kategori Murni* |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `dataset_ner_keuangan_v11.json` | 88.5% | 0.782 | 0.831 | 66.5% (896/1.348) | **73.5%** |
+| `dataset_ner_keuangan_v12.json` | 88.0% | 0.815 | 0.820 | 70.6% (950/1.345) | **79.0%** |
+| `dataset_ner_keuangan_v13.json` | 87.0% | 0.788 | 0.757 | 70.9% (960/1.354) | **79.9%** |
+| `dataset_ner_keuangan_v14.json` | **88.8%** | **0.821** | 0.807 | **76.5%** (1.035/1.353) | **83.3%** |
+
+*\*Akurasi kategori murni dihitung pada item yang tipe transaksinya (`B-EXP`/`B-INC`) sudah terdeteksi benar oleh CRF.*
+
 ## Struktur Proyek
 
 ```text
 model/
 ├── data/
-│   ├── raw_examples.json       # Dataset latih utama (10.419 pola unik)
-│   ├── learned_examples.json   # Data tambahan dari Auto-Learn / koreksi CLI (676 kalimat)
-│   ├── test_cases/             # 10 file uji (30/70, 50/50, 70/30, serta v1–v7)
+│   ├── raw_examples.json       # Dataset latih utama (16.095 kalimat berlabel BIO & kategori)
+│   ├── learned_examples.json   # Data tambahan dari Auto-Learn / koreksi CLI (1.810 kalimat berlabel kategori)
+│   ├── test_cases/             # Kumpulan file uji evaluasi
 │   ├── non_transactions.json   # Daftar kalimat non-transaksi untuk model Intent (55 entri)
-│   ├── categories.json         # Kamus kategori pemasukan & pengeluaran
+│   ├── categories.json         # Kamus kategori pemasukan (7) & pengeluaran (13)
 │   ├── keywords.json           # Kamus kata kunci, kata pengisi, safe_common_words & protected_words
 │   └── slang_map.json          # Kamus normalisasi singkatan dan typo
 ├── models/
+│   ├── category_onnx/          # Model kategori multilingual-e5-small fine-tune (ONNX int8: expense & income)
 │   ├── crf_quicklog.joblib     # Hasil model CRF terlatih (diabaikan Git)
 │   └── intent_quicklog.joblib  # Model Intent transaksi/non-transaksi (diabaikan Git)
 ├── testing/
 │   └── .gitkeep                # Folder keluaran laporan HTML (isi .html diabaikan Git)
 ├── src/
 │   ├── features.py             # Ekstraksi fitur token, klausa & strip_leading_fillers
-│   ├── classifiers.py          # CategoryMLClassifier & Intent model (TF-IDF + LogReg)
+│   ├── classifiers.py          # CategoryMLClassifier (ONNX int8 e5-small) & Intent model (TF-IDF + LogReg)
 │   ├── train.py                # Pelatihan dengan progress bar, evaluasi & ekspor HTML
+│   ├── eval_kategori.py        # Skrip evaluasi & fine-tune model kategori (multilingual-e5-small)
+│   ├── export_onnx.py          # Skrip ekspor model kategori fine-tune ke ONNX int8
 │   ├── report_template.html    # Template laporan evaluasi HTML
 │   ├── llm_helper.py           # Integrasi koreksi Ollama dan Gemini API
 │   └── cli.py                  # Antarmuka CLI interaktif
@@ -123,16 +139,3 @@ Di dalam prompt `Catat >`:
 - Ketik `latih` untuk melatih ulang model dengan progress bar dan melihat evaluasi pada `data/test_cases/`.
 - Ketik `test` atau `uji` untuk mengevaluasi model tersimpan dan menghasilkan laporan HTML di `testing/`.
 - Tekan `Ctrl+C` (atau ketik `keluar`) untuk menutup aplikasi.
-
-## Evaluasi Model
-
-Hasil evaluasi terbaru dari laporan HTML di `testing/` (masing-masing `1.000` kalimat uji, menggunakan normalisasi `slang_map.json`, `strip_leading_fillers`, dan `CategoryMLClassifier`):
-
-| File Uji | Accuracy | Macro F1 | Weighted F1 | `B-AMT` F1 | Terkategori Offline |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| `dataset_ner_keuangan_v2.json` | `0.907` | `0.895` | `0.907` | `1.000` | `84.0%` (`1181/1406`) |
-| `dataset_ner_keuangan_v3.json` | `0.915` | `0.903` | `0.915` | `1.000` | `88.7%` (`1248/1407`) |
-| `dataset_ner_keuangan_v4.json` | `0.938` | `0.923` | `0.939` | `0.999` | `93.9%` (`1356/1444`) |
-| `dataset_ner_keuangan_v5.json` | `0.910` | `0.891` | `0.911` | `0.999` | `95.9%` (`1409/1470`) |
-| `dataset_ner_keuangan_v6.json` | `0.885` | `0.879` | `0.885` | `0.999` | `79.2%` (`1054/1330`) |
-| `dataset_ner_keuangan_v7.json` | `0.881` | `0.872` | `0.882` | `1.000` | `70.9%` (`934/1318`) |

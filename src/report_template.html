@@ -10,35 +10,43 @@
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1a17;--sheet:#15231f;--ink:#e4efe9;--mute:#93aba1;--line:#2b403a;--good:#4fcf9f;--mid:#e5ab45;--bad:#f07a72}}
 *{box-sizing:border-box;margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:32px 16px}
-main{max-width:920px;margin:auto;background:var(--sheet);border:1px solid var(--line);padding:clamp(20px,5vw,52px)}
+main{max-width:960px;margin:auto;background:var(--sheet);border:1px solid var(--line);padding:clamp(20px,5vw,52px)}
 h1,h2,.big{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.15}
 h1{font-size:clamp(28px,5vw,42px);font-weight:800}
 h2{font-size:22px;margin:44px 0 4px}
 p.note{color:var(--mute);margin-bottom:14px}
-dl{display:flex;flex-wrap:wrap;gap:12px 36px;margin-top:20px;padding-top:16px;border-top:3px double var(--line)}
+dl{display:flex;flex-wrap:wrap;gap:12px 32px;margin-top:20px;padding-top:16px;border-top:3px double var(--line)}
 dt{color:var(--mute);font-size:14px}dd{font-weight:700;overflow-wrap:anywhere}
-.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-top:32px;border-block:1px solid var(--ink)}
+.scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));margin-top:32px;border-block:1px solid var(--ink)}
 .scores div{padding:16px 12px 16px 0}
 .big{font-size:44px;font-weight:800}
+.sub{font-size:13px;color:var(--mute);margin-top:2px}
 .good{color:var(--good)}.mid{color:var(--mid)}.bad{color:var(--bad)}
+.dim{color:var(--mute)}
+.arrow{color:var(--mute);margin:0 3px;font-weight:400}
+.badge{display:inline-block;font-size:11px;font-weight:700;line-height:1;padding:3px 6px;border-radius:999px;margin-right:7px;vertical-align:1px;border:1px solid transparent;letter-spacing:.01em}
+.badge.inc{color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent);border-color:color-mix(in srgb,var(--good) 32%,transparent)}
+.badge.exp{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent);border-color:color-mix(in srgb,var(--bad) 32%,transparent)}
 .wrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse}
 th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 th{color:var(--mute);font-weight:600;font-size:14px;border-bottom-color:var(--ink)}
 th:first-child,td:first-child{text-align:left;padding-left:0}
-td.barcell{width:30%;min-width:110px}
+td.wraptxt{white-space:normal;text-align:left;min-width:180px}
+td.barcell{width:24%;min-width:96px}
 .bar{height:9px;background:var(--line)}.bar i{display:block;height:100%;background:currentColor}
 tr.sum td{font-weight:700}
 input{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);padding:7px 10px;width:min(100%,300px);margin-bottom:12px}
 ul{list-style:none;padding:0;columns:3 210px;column-gap:28px}
 li{break-inside:avoid;border-bottom:1px dotted var(--line);padding:5px 0}
+.hidden{display:none}
 footer{margin-top:40px;color:var(--mute);font-size:14px}
 @media print{body{background:none;padding:0}main{border:0;padding:0}input{display:none}tr{break-inside:avoid}}
 </style>
 </head>
 <body>
 <main>
-  <h1>Laporan evaluasi model</h1>
+  <h1 id="title">Laporan evaluasi model</h1>
   <dl id="meta"></dl>
   <section class="scores" id="scores" aria-label="Ringkasan skor"></section>
 
@@ -50,17 +58,35 @@ footer{margin-top:40px;color:var(--mute);font-size:14px}
   <p class="note" id="catNote"></p>
   <div class="wrap"><table id="cats"></table></div>
 
+  <section id="corrSec" class="hidden">
+    <h2>Koreksi AI</h2>
+    <p class="note" id="corrNote"></p>
+    <div class="wrap"><table id="corrs"></table></div>
+  </section>
+
+  <section id="catMetricSec" class="hidden">
+    <h2>Performa per kategori</h2>
+    <p class="note" id="catMetricNote"></p>
+    <div class="wrap"><table id="catMetrics"></table></div>
+  </section>
+
+  <section id="catErrSec" class="hidden">
+    <h2>Salah kategori</h2>
+    <p class="note" id="catErrNote"></p>
+    <input id="catQ" type="search" placeholder="Cari item, kategori, atau kalimat" aria-label="Cari salah kategori">
+    <div class="wrap"><table id="catErrs"></table></div>
+  </section>
+
   <h2>Belum terkategori</h2>
   <p class="note" id="uncNote"></p>
   <input id="q" type="search" placeholder="Cari item" aria-label="Cari item belum terkategori">
   <ul id="unc"></ul>
 
-  <footer>Warna skor: hijau 0,85 ke atas, kuning 0,70 sampai di bawah 0,85, merah di bawah 0,70.</footer>
+  <footer>Warna skor: hijau 0,85 ke atas, kuning 0,70 sampai di bawah 0,85, merah di bawah 0,70. Pada mode hybrid, selisih naik berwarna hijau dan turun berwarna merah.</footer>
 </main>
 
 <script type="application/json" id="data">__REPORT_DATA__</script>
 <script>
-// Contoh data, hanya dipakai jika placeholder belum diganti
 const sample = {
   file:"dataset_ner_keuangan_v4.json", model:"crf_quicklog.joblib", tanggal:"22 Desember 2026", kalimat:1000,
   report:Object.fromEntries([
@@ -68,41 +94,219 @@ const sample = {
     ["B-INC",.24,.2,.218,715],["I-INC",.682,.777,.726,1419],["macro avg",.691,.75,.709,8577],["weighted avg",.798,.774,.774,8577]
   ].map(([k,p,r,f,s])=>[k,{precision:p,recall:r,"f1-score":f,support:s}]).concat([["accuracy",.774]])),
   kategori:{"Lainnya":650,"Gaji & Tunjangan":129,"Usaha & Freelance":118,"Belanja Harian":110,"Transportasi":94,"Makanan & Minuman":81,"Tagihan & Kos":67,"Pemberian & Lainnya":65,"Pendidikan & Kerja":61,"Investasi & Hadiah":32,"Kesehatan & Perawatan":21,"Hiburan & Langganan":19},
-  belum_terkategori:["orderan cetak kalender","orderan x banner","handuk spa","kanvas lukis","masuk setoran sayur katering","semalem taksi"]
+  belum_terkategori:["orderan cetak kalender","orderan x banner","handuk spa","kanvas lukis"]
 };
 let d;
 try { d = JSON.parse(document.getElementById("data").textContent); } catch { d = sample; }
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const num = x => x.toFixed(3);
-const pct = x => (x*100).toFixed(1) + "%";
+const num = x => Number(x || 0).toFixed(3);
+const pct = x => (Number(x || 0)*100).toFixed(1) + "%";
 const tone = x => x >= .85 ? "good" : x >= .7 ? "mid" : "bad";
-const bar = (w,c="") => `<td class="barcell ${c}"><div class="bar"><i style="width:${w*100}%"></i></div></td>`;
+const deltaCls = (a, b) => b > a ? "good" : b < a ? "bad" : "dim";
+const pair = (a, b, isPct=false) => {
+  const fmt = isPct ? pct : num;
+  return `<span class="dim">${fmt(a)}</span><span class="arrow">→</span><b class="${deltaCls(a,b)}">${fmt(b)}</b>`;
+};
+const bar = (w,c="") => `<td class="barcell ${c}"><div class="bar"><i style="width:${Math.max(0,Math.min(1,w))*100}%"></i></div></td>`;
 
-$("meta").innerHTML = [["File testing",d.file],["Model",d.model],["Data uji",d.kalimat+" kalimat"],["Tanggal",d.tanggal]]
-  .map(([k,v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
+const isHybrid = Boolean(d.crf_report);
+if (isHybrid) $("title").textContent = "Laporan evaluasi hybrid (CRF → AI)";
+
+const metaRows = [["File testing",d.file],["Model",d.model],["Data uji",d.kalimat+" kalimat"],["Tanggal",d.tanggal]];
+if (d.ai_label) metaRows.push(["AI tambahan", d.ai_label]);
+if (d.threshold != null) metaRows.push(["Threshold ragu", Math.round(d.threshold * 100) + "%"]);
+if (d.doubt_count != null) {
+  const extra = d.corrected_count != null ? `, ${d.corrected_count} dikoreksi` : "";
+  metaRows.push(["Kalimat ragu", `${d.answered_count ?? d.doubt_count}/${d.doubt_count} dijawab${extra}`]);
+}
+$("meta").innerHTML = metaRows.map(([k,v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
 
 const R = d.report;
+const C = d.crf_report || null;
 const rows = Object.entries(R).filter(([k]) => !["accuracy","macro avg","weighted avg","micro avg"].includes(k));
 const total = Object.values(d.kategori).reduce((a,b)=>a+b,0);
 const done = total - (d.kategori["Lainnya"] || 0);
+const cov = total ? done/total : 0;
 
-$("scores").innerHTML = [["Accuracy",R.accuracy],["Macro F1",R["macro avg"]?.["f1-score"]],["Weighted F1",R["weighted avg"]?.["f1-score"]],["Terkategori",total ? done/total : 0]]
-  .filter(([,v]) => v != null)
-  .map(([k,v]) => `<div>${k}<div class="big ${tone(v)}">${num(v)}</div></div>`).join("");
+let cTotal = total, cDone = done, cCov = cov;
+if (d.crf_kategori) {
+  cTotal = Object.values(d.crf_kategori).reduce((a,b)=>a+b,0);
+  cDone = cTotal - (d.crf_kategori["Lainnya"] || 0);
+  cCov = cTotal ? cDone/cTotal : 0;
+}
+
+const catAcc = d.kategori_akurasi || null;
+const crfCatAcc = d.crf_kategori_akurasi || null;
+const scoreCards = [
+  ["Accuracy", R.accuracy, C?.accuracy],
+  ["Macro F1", R["macro avg"]?.["f1-score"], C?.["macro avg"]?.["f1-score"]],
+  ["Weighted F1", R["weighted avg"]?.["f1-score"], C?.["weighted avg"]?.["f1-score"]],
+];
+if (catAcc) scoreCards.push(["Akurasi kategori", catAcc.skor, crfCatAcc ? crfCatAcc.skor : null]);
+
+$("scores").innerHTML = scoreCards.filter(([,v]) => v != null).map(([k,v,cv]) => {
+  const sub = cv != null
+    ? `<div class="sub">${num(cv)} → <span class="${deltaCls(cv,v)}">${num(v)} (${v-cv>=0?"+":""}${num(v-cv)})</span></div>`
+    : (k === "Akurasi kategori" && catAcc ? `<div class="sub">${catAcc.benar}/${catAcc.total} benar</div>` : "");
+  return `<div>${k}<div class="big ${tone(v)}">${num(v)}</div>${sub}</div>`;
+}).join("");
 
 const worst = [...rows].sort((a,b) => a[1]["f1-score"]-b[1]["f1-score"])[0];
-if (worst) $("insight").textContent = `Label terlemah: ${worst[0]} dengan F1 ${num(worst[1]["f1-score"])} (precision ${num(worst[1].precision)}, recall ${num(worst[1].recall)}).`;
+if (worst) {
+  const mode = isHybrid ? " (hasil hybrid CRF + AI)" : "";
+  $("insight").textContent = `Label terlemah${mode}: ${worst[0]} dengan F1 ${num(worst[1]["f1-score"])} (precision ${num(worst[1].precision)}, recall ${num(worst[1].recall)}).`;
+}
 
-$("labels").innerHTML = "<tr><th>Label</th><th>Precision</th><th>Recall</th><th>F1-score</th><th></th><th>Support</th></tr>"
-  + rows.map(([k,v]) => `<tr><td><b>${esc(k)}</b></td><td>${num(v.precision)}</td><td>${num(v.recall)}</td><td class="${tone(v["f1-score"])}"><b>${num(v["f1-score"])}</b></td>${bar(v["f1-score"],tone(v["f1-score"]))}<td>${v.support}</td></tr>`).join("")
-  + ["macro avg","weighted avg"].filter(k => R[k]).map(k => `<tr class="sum"><td>${k}</td><td>${num(R[k].precision)}</td><td>${num(R[k].recall)}</td><td>${num(R[k]["f1-score"])}</td><td></td><td>${R[k].support}</td></tr>`).join("");
+if (isHybrid) {
+  $("labels").innerHTML = "<tr><th>Label</th><th>Precision (CRF → AI)</th><th>Recall (CRF → AI)</th><th>F1-score (CRF → AI)</th><th></th><th>Support</th></tr>"
+    + rows.map(([k,v]) => {
+        const cv = C[k] || {precision:0,recall:0,"f1-score":0};
+        return `<tr><td><b>${esc(k)}</b></td><td>${pair(cv.precision,v.precision)}</td><td>${pair(cv.recall,v.recall)}</td><td>${pair(cv["f1-score"],v["f1-score"])}</td>${bar(v["f1-score"],tone(v["f1-score"]))}<td>${v.support}</td></tr>`;
+      }).join("")
+    + ["macro avg","weighted avg"].filter(k => R[k]).map(k => {
+        const cv = C[k] || {precision:0,recall:0,"f1-score":0};
+        return `<tr class="sum"><td>${k}</td><td>${pair(cv.precision,R[k].precision)}</td><td>${pair(cv.recall,R[k].recall)}</td><td>${pair(cv["f1-score"],R[k]["f1-score"])}</td><td></td><td>${R[k].support}</td></tr>`;
+      }).join("");
+} else {
+  $("labels").innerHTML = "<tr><th>Label</th><th>Precision</th><th>Recall</th><th>F1-score</th><th></th><th>Support</th></tr>"
+    + rows.map(([k,v]) => `<tr><td><b>${esc(k)}</b></td><td>${num(v.precision)}</td><td>${num(v.recall)}</td><td class="${tone(v["f1-score"])}"><b>${num(v["f1-score"])}</b></td>${bar(v["f1-score"],tone(v["f1-score"]))}<td>${v.support}</td></tr>`).join("")
+    + ["macro avg","weighted avg"].filter(k => R[k]).map(k => `<tr class="sum"><td>${k}</td><td>${num(R[k].precision)}</td><td>${num(R[k].recall)}</td><td>${num(R[k]["f1-score"])}</td><td></td><td>${R[k].support}</td></tr>`).join("");
+}
 
-$("catNote").textContent = `${done} dari ${total} item masuk kategori selain Lainnya.`;
-$("cats").innerHTML = "<tr><th>Kategori</th><th>Jumlah</th><th>Porsi</th><th></th></tr>"
-  + Object.entries(d.kategori).sort((a,b)=>b[1]-a[1])
-    .map(([k,n]) => `<tr><td>${esc(k)}</td><td>${n}</td><td>${pct(n/total||0)}</td>${bar(n/total||0, k==="Lainnya"?"mid":"good")}</tr>`).join("");
+const catBadge = tipe => {
+  if (tipe === "income") return `<span class="badge inc">+ Pemasukan</span>`;
+  if (tipe === "expense") return `<span class="badge exp">− Pengeluaran</span>`;
+  return "";
+};
+
+const hasDetail = Array.isArray(d.kategori_detail) && d.kategori_detail.length > 0;
+const accMap = new Map(((catAcc && catAcc.per_kategori) || []).map(r => [`${r.tipe}|${r.kategori}`, r]));
+const crfAccMap = new Map(((crfCatAcc && crfCatAcc.per_kategori) || []).map(r => [`${r.tipe}|${r.kategori}`, r]));
+if (d.crf_kategori) {
+  let noteTxt = "";
+  if (catAcc && crfCatAcc) noteTxt = `Akurasi: ${crfCatAcc.benar}/${crfCatAcc.total} (${pct(crfCatAcc.skor)}) → ${catAcc.benar}/${catAcc.total} (${pct(catAcc.skor)}).`;
+  $("catNote").textContent = noteTxt;
+  if (hasDetail && Array.isArray(d.crf_kategori_detail)) {
+    const keyOf = r => `${r.tipe}|${r.kategori}`;
+    const m1 = new Map(d.crf_kategori_detail.map(r => [keyOf(r), r]));
+    const m2 = new Map(d.kategori_detail.map(r => [keyOf(r), r]));
+    const keys = [...new Set([...m1.keys(), ...m2.keys(), ...(catAcc ? [...accMap.keys()] : [])])].sort((a, b) => {
+      const n2a = m2.get(a)?.jumlah || 0, n2b = m2.get(b)?.jumlah || 0;
+      if (n2b !== n2a) return n2b - n2a;
+      return a.localeCompare(b);
+    });
+    const accHdr = catAcc ? "<th>Akurasi (CRF → AI)</th>" : "";
+    $("cats").innerHTML = `<tr><th>Kategori</th><th>Jumlah (CRF → AI)</th><th>Porsi (CRF → AI)</th>${accHdr}<th></th></tr>`
+      + keys.map(key => {
+          const r = m2.get(key) || m1.get(key) || accMap.get(key);
+          const n1 = m1.get(key)?.jumlah || 0, n2 = m2.get(key)?.jumlah || 0;
+          const p1 = cTotal ? n1/cTotal : 0, p2 = total ? n2/total : 0;
+          let accCell = "";
+          if (catAcc) {
+            const a1 = crfAccMap.get(key)?.akurasi, a2 = accMap.get(key)?.akurasi;
+            accCell = (a1 != null || a2 != null) ? `<td>${pair(a1||0, a2||0, true)}</td>` : `<td class="dim">-</td>`;
+          }
+          return `<tr><td>${catBadge(r.tipe)}${esc(r.kategori)}</td><td><span class="dim">${n1}</span><span class="arrow">→</span><b>${n2}</b></td><td>${pair(p1,p2,true)}</td>${accCell}${bar(p2, r.kategori==="Lainnya"?"mid":(r.tipe==="income"?"good":"bad"))}</tr>`;
+        }).join("")
+      + `<tr class="sum"><td>total</td><td><span class="dim">${cTotal}</span><span class="arrow">→</span><b>${total}</b></td><td>${total ? "100.0%" : "0.0%"}</td>${catAcc && crfCatAcc ? `<td>${pair(crfCatAcc.skor, catAcc.skor, true)}</td>` : (catAcc ? "<td></td>" : "")}<td></td></tr>`;
+  } else {
+    const allCats = [...new Set([...Object.keys(d.crf_kategori), ...Object.keys(d.kategori)])]
+      .sort((a,b) => (d.kategori[b]||0) - (d.kategori[a]||0));
+    $("cats").innerHTML = "<tr><th>Kategori</th><th>Jumlah (CRF → AI)</th><th>Porsi (CRF → AI)</th><th></th></tr>"
+      + allCats.map(k => {
+          const n1 = d.crf_kategori[k] || 0, n2 = d.kategori[k] || 0;
+          const p1 = cTotal ? n1/cTotal : 0, p2 = total ? n2/total : 0;
+          return `<tr><td>${esc(k)}</td><td><span class="dim">${n1}</span><span class="arrow">→</span><b>${n2}</b></td><td>${pair(p1,p2,true)}</td>${bar(p2, k==="Lainnya"?"mid":"good")}</tr>`;
+        }).join("");
+  }
+} else {
+  let noteTxt = "";
+  if (catAcc) noteTxt = `Akurasi terhadap jawaban benar: ${catAcc.benar}/${catAcc.total} (${pct(catAcc.skor)}).`;
+  $("catNote").textContent = noteTxt;
+  if (hasDetail) {
+    const keys = [...new Set([...d.kategori_detail.map(r => `${r.tipe}|${r.kategori}`), ...(catAcc ? [...accMap.keys()] : [])])];
+    const m = new Map(d.kategori_detail.map(r => [`${r.tipe}|${r.kategori}`, r]));
+    keys.sort((a,b) => (m.get(b)?.jumlah||0) - (m.get(a)?.jumlah||0) || a.localeCompare(b));
+    const accHdr = catAcc ? "<th>Benar/Total</th><th>Akurasi</th>" : "";
+    $("cats").innerHTML = `<tr><th>Kategori</th><th>Jumlah</th><th>Porsi</th>${accHdr}<th></th></tr>`
+      + keys.map(key => {
+          const r = m.get(key) || accMap.get(key);
+          const n = r.jumlah || 0;
+          let accCell = "";
+          if (catAcc) {
+            const ar = accMap.get(key);
+            accCell = ar ? `<td>${ar.benar}/${ar.total}</td><td class="${tone(ar.akurasi)}"><b>${pct(ar.akurasi)}</b></td>` : `<td class="dim">-</td><td class="dim">-</td>`;
+          }
+          return `<tr><td>${catBadge(r.tipe)}${esc(r.kategori)}</td><td>${n}</td><td>${pct(n/total||0)}</td>${accCell}${bar(n/total||0, r.kategori==="Lainnya"?"mid":(r.tipe==="income"?"good":"bad"))}</tr>`;
+        }).join("")
+      + `<tr class="sum"><td>total</td><td>${total}</td><td>${total ? "100.0%" : "0.0%"}</td>${catAcc ? `<td>${catAcc.benar}/${catAcc.total}</td><td class="${tone(catAcc.skor)}"><b>${pct(catAcc.skor)}</b></td>` : ""}<td></td></tr>`;
+  } else {
+    $("cats").innerHTML = "<tr><th>Kategori</th><th>Jumlah</th><th>Porsi</th><th></th></tr>"
+      + Object.entries(d.kategori).sort((a,b)=>b[1]-a[1])
+        .map(([k,n]) => `<tr><td>${esc(k)}</td><td>${n}</td><td>${pct(n/total||0)}</td>${bar(n/total||0, k==="Lainnya"?"mid":"good")}</tr>`).join("");
+  }
+}
+
+if (catAcc && Array.isArray(catAcc.per_kategori) && catAcc.per_kategori.length) {
+  $("catMetricSec").classList.remove("hidden");
+  const worstCat = [...catAcc.per_kategori].sort((a,b) => a["f1-score"] - b["f1-score"])[0];
+  if (crfCatAcc && Array.isArray(crfCatAcc.per_kategori)) {
+    const rs1 = crfCatAcc.rincian_salah, rs2 = catAcc.rincian_salah;
+    const brk = (rs1 && rs2) ? ` Rincian salah (CRF → AI): ${rs1.salah_kategori}→${rs2.salah_kategori} salah kategori, ${rs1.salah_tipe_crf}→${rs2.salah_tipe_crf} salah tipe CRF, ${rs1.tidak_terdeteksi}→${rs2.tidak_terdeteksi} tidak terdeteksi.` : "";
+    $("catMetricNote").textContent = `Kategori terlemah (hybrid CRF + AI): ${worstCat.kategori} dengan F1 ${num(worstCat["f1-score"])} (precision ${num(worstCat.precision)}, recall ${num(worstCat.recall)}).${brk}`;
+    const cm1 = new Map(crfCatAcc.per_kategori.map(r => [`${r.tipe}|${r.kategori}`, r]));
+    const cm2 = new Map(catAcc.per_kategori.map(r => [`${r.tipe}|${r.kategori}`, r]));
+    const mkeys = [...new Set([...cm1.keys(), ...cm2.keys()])]
+      .sort((a,b) => ((cm2.get(b)||cm1.get(b)).support - (cm2.get(a)||cm1.get(a)).support) || a.localeCompare(b));
+    $("catMetrics").innerHTML = "<tr><th>Kategori</th><th>Precision (CRF → AI)</th><th>Recall (CRF → AI)</th><th>F1-score (CRF → AI)</th><th></th><th>Support</th></tr>"
+      + mkeys.map(k => {
+          const r1 = cm1.get(k) || {precision:0,recall:0,"f1-score":0,support:0};
+          const r2 = cm2.get(k) || r1;
+          return `<tr><td>${catBadge(r2.tipe)}${esc(r2.kategori)}</td><td>${pair(r1.precision,r2.precision)}</td><td>${pair(r1.recall,r2.recall)}</td><td>${pair(r1["f1-score"],r2["f1-score"])}</td>${bar(r2["f1-score"],tone(r2["f1-score"]))}<td>${r2.support}</td></tr>`;
+        }).join("")
+      + `<tr class="sum"><td>accuracy</td><td></td><td></td><td>${pair(crfCatAcc.skor,catAcc.skor)}</td><td></td><td>${catAcc.total}</td></tr>`
+      + [["macro_avg","macro avg"],["weighted_avg","weighted avg"]].filter(([k]) => catAcc[k] && crfCatAcc[k]).map(([k,lbl]) =>
+          `<tr class="sum"><td>${lbl}</td><td>${pair(crfCatAcc[k].precision,catAcc[k].precision)}</td><td>${pair(crfCatAcc[k].recall,catAcc[k].recall)}</td><td>${pair(crfCatAcc[k]["f1-score"],catAcc[k]["f1-score"])}</td><td></td><td>${catAcc[k].support}</td></tr>`
+        ).join("");
+  } else {
+    const rs = catAcc.rincian_salah;
+    const brk = rs ? ` Rincian salah: ${rs.salah_kategori} salah kategori, ${rs.salah_tipe_crf} salah tipe CRF (B-EXP↔B-INC), ${rs.tidak_terdeteksi} tidak terdeteksi. Akurasi murni saat tipe CRF benar: ${pct(catAcc.akurasi_murni)}.` : "";
+    $("catMetricNote").textContent = `Kategori terlemah: ${worstCat.kategori} dengan F1 ${num(worstCat["f1-score"])} (precision ${num(worstCat.precision)}, recall ${num(worstCat.recall)}).${brk}`;
+    $("catMetrics").innerHTML = "<tr><th>Kategori</th><th>Precision</th><th>Recall</th><th>F1-score</th><th></th><th>Support</th></tr>"
+      + catAcc.per_kategori.map(r =>
+          `<tr><td>${catBadge(r.tipe)}${esc(r.kategori)}</td><td>${num(r.precision)}</td><td>${num(r.recall)}</td><td class="${tone(r["f1-score"])}"><b>${num(r["f1-score"])}</b></td>${bar(r["f1-score"],tone(r["f1-score"]))}<td>${r.support}</td></tr>`
+        ).join("")
+      + `<tr class="sum"><td>accuracy</td><td></td><td></td><td class="${tone(catAcc.skor)}">${num(catAcc.skor)}</td><td></td><td>${catAcc.total}</td></tr>`
+      + [["macro_avg","macro avg"],["weighted_avg","weighted avg"]].filter(([k]) => catAcc[k]).map(([k,lbl]) =>
+          `<tr class="sum"><td>${lbl}</td><td>${num(catAcc[k].precision)}</td><td>${num(catAcc[k].recall)}</td><td>${num(catAcc[k]["f1-score"])}</td><td></td><td>${catAcc[k].support}</td></tr>`
+        ).join("");
+  }
+}
+
+if (catAcc && Array.isArray(catAcc.salah) && catAcc.salah.length) {
+  $("catErrSec").classList.remove("hidden");
+  $("catErrNote").textContent = `Menampilkan ${catAcc.salah.length} dari ${catAcc.total_salah ?? catAcc.salah.length} transaksi yang kategorinya salah atau tidak terdeteksi.`;
+  const renderCatErrs = () => {
+    const q = $("catQ").value.toLowerCase();
+    const list = catAcc.salah.filter(r =>
+      `${r.item} ${r.seharusnya} ${r.prediksi} ${r.kalimat}`.toLowerCase().includes(q)
+    );
+    $("catErrs").innerHTML = "<tr><th>Item</th><th>Seharusnya</th><th>Prediksi</th><th>Kalimat</th></tr>"
+      + (list.map(r => `<tr><td>${catBadge(r.tipe)}${esc(r.item)}</td><td class="good">${esc(r.seharusnya)}</td><td class="bad">${esc(r.prediksi)}</td><td class="wraptxt dim">${esc(r.kalimat)}</td></tr>`).join("")
+        || `<tr><td colspan="4" class="dim">Tidak ada item yang cocok.</td></tr>`);
+  };
+  $("catQ").addEventListener("input", renderCatErrs);
+  renderCatErrs();
+}
+
+if (Array.isArray(d.koreksi) && d.koreksi.length) {
+  $("corrSec").classList.remove("hidden");
+  $("corrNote").textContent = `Menampilkan ${d.koreksi.length} contoh kalimat yang labelnya diubah oleh AI (tanpa training / simpan).`;
+  $("corrs").innerHTML = "<tr><th>Conf</th><th>Kalimat</th><th>Perubahan (CRF → AI)</th></tr>"
+    + d.koreksi.map(it => `<tr><td>${Math.round((it.conf||0)*100)}%</td><td class="wraptxt">${esc(it.kalimat)}</td><td class="wraptxt dim">${esc(it.perubahan)}</td></tr>`).join("");
+}
 
 function list(){
   const q = $("q").value.toLowerCase();

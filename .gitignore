@@ -8,8 +8,8 @@ __pycache__/
 *.pyo
 
 # Model hasil training
-models/*.pkl
-models/*.joblib
+models/*
+!models/.gitkeep
 
 # Hasil laporan evaluasi HTML
 testing/*
@@ -28,3 +28,6 @@ dist/
 .vscode/
 .DS_Store
 Thumbs.db
+
+hf_space/
+other/

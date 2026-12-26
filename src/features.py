@@ -57,7 +57,7 @@ def _context_features(prefix: str, word: str) -> dict:
     """Bangun fitur konteks untuk posisi relatif (mis. -1, -2, +1, +2)."""
     w = word.lower()
     return {
-        f"{prefix}:word.lower": w,
+        f"{prefix}:word.lower": "<amt>" if is_amount_like(w) else w,
         f"{prefix}:word.is_amount": is_amount_like(w),
         f"{prefix}:word.is_conj": w in CONJUNCTIONS,
         f"{prefix}:word.is_income_hint": w in INCOME_HINTS,
@@ -71,6 +71,8 @@ def _context_features(prefix: str, word: str) -> dict:
 def word2features(tokens: list[str], i: int) -> dict:
     word = tokens[i]
     word_lower = word.lower()
+    # Nominal diseragamkan agar model tidak menghafal angkanya
+    shown = "<amt>" if is_amount_like(word_lower) else word_lower
 
     # Cari jarak ke nominal berikutnya dan petunjuk di klausa kiri
     dist_next_amt = "none"
@@ -95,6 +97,16 @@ def word2features(tokens: list[str], i: int) -> dict:
             has_inc_lead_left = True
         if prev_w in EXPENSE_HINTS:
             has_expense_left = True
+
+    has_inc_lead_right = False
+    inc_right_verbs = INC_LEAD_FILLERS | {"cair", "keluar"}
+    for j in range(i + 1, len(tokens)):
+        nxt_w = tokens[j].lower()
+        if is_amount_like(nxt_w) or nxt_w in CONJUNCTIONS:
+            break
+        if nxt_w in inc_right_verbs:
+            has_inc_lead_right = True
+            break
 
     # Deteksi konteks lokasi ("di kos", "di depan kos"), sumber pemasukan ("dari kakak"), & frasa waktu ("bulan ini")
     loc_modifiers = {"depan", "belakang", "samping", "dalam", "luar", "sebelah", "atas", "bawah", "dekat", "seberang"}
@@ -128,9 +140,9 @@ def word2features(tokens: list[str], i: int) -> dict:
 
     features = {
         "bias": 1.0,
-        "word.lower": word_lower,
-        "word.suffix2": word_lower[-2:],
-        "word.suffix3": word_lower[-3:],
+        "word.lower": shown,
+        "word.suffix2": shown[-2:],
+        "word.suffix3": shown[-3:],
         "word.isdigit": word.isdigit(),
         "word.has_digit": any(ch.isdigit() for ch in word),
         "word.is_amount": is_amount_like(word_lower),
@@ -143,6 +155,7 @@ def word2features(tokens: list[str], i: int) -> dict:
         "clause.dist_next_amt": dist_next_amt,
         "clause.has_income_left": has_income_left,
         "clause.has_inc_lead_left": has_inc_lead_left,
+        "clause.has_inc_lead_right": has_inc_lead_right,
         "clause.has_expense_left": has_expense_left,
         "clause.has_dari": clause_has_dari,
         "word.after_loc_prep": after_loc_prep,
